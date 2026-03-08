@@ -1,38 +1,30 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { db } from "./db";
+import {
+  measurements,
+  type Measurement
+} from "@shared/schema";
+import { eq } from "drizzle-orm";
 
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  getMeasurements(): Promise<Measurement[]>;
+  getMeasurement(id: number): Promise<Measurement | undefined>;
+  createMeasurement(measurement: typeof measurements.$inferInsert): Promise<Measurement>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
+export class DatabaseStorage implements IStorage {
+  async getMeasurements(): Promise<Measurement[]> {
+    return await db.select().from(measurements).orderBy(measurements.id);
+  }
+  
+  async getMeasurement(id: number): Promise<Measurement | undefined> {
+    const [measurement] = await db.select().from(measurements).where(eq(measurements.id, id));
+    return measurement;
   }
 
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
-  }
-
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
-  }
-
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
+  async createMeasurement(measurement: typeof measurements.$inferInsert): Promise<Measurement> {
+    const [newMeasurement] = await db.insert(measurements).values(measurement).returning();
+    return newMeasurement;
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
