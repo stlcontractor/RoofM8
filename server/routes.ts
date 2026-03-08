@@ -3,6 +3,7 @@ import type { Server } from "http";
 import { storage } from "./storage";
 import { api } from "@shared/routes";
 import { servicem8Client } from "./servicem8";
+import { solarClient } from "./solar";
 import { z } from "zod";
 
 const SESSION_TIMEOUT = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -139,22 +140,15 @@ export async function registerRoutes(
     try {
       const input = api.measurements.create.input.parse(req.body);
       
-      // Simulate calling Google Solar API
-      const simulatedSqFt = Math.floor(Math.random() * 2000) + 1500;
-      const simulatedPitchData = [
-        { side: "North", pitch: Math.floor(Math.random() * 20) + 10 },
-        { side: "South", pitch: Math.floor(Math.random() * 20) + 10 },
-        { side: "East", pitch: Math.floor(Math.random() * 20) + 10 },
-        { side: "West", pitch: Math.floor(Math.random() * 20) + 10 },
-      ];
-      const simulatedDiagramUrl = `https://picsum.photos/seed/${Math.floor(Math.random()*1000)}/800/600`;
+      // Call Google Solar API to get real roof measurements
+      const solarData = await solarClient.getSolarMeasurement(input.address);
 
       const measurementData = {
         address: input.address,
         jobId: input.jobId || null,
-        totalSqFt: simulatedSqFt,
-        pitchData: simulatedPitchData,
-        diagramUrl: simulatedDiagramUrl
+        totalSqFt: solarData.totalSqFt,
+        pitchData: solarData.pitchData,
+        diagramUrl: solarData.diagramUrl
       };
 
       const newMeasurement = await storage.createMeasurement(measurementData);
