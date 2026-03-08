@@ -37,3 +37,10 @@ author = "agent"
 task = "shell.exec"
 args = "npm run dev"
 waitForPort = 5000
+
+[userenv]
+
+[userenv.shared]
+SERVICEM8_APP_ID = "470405"
+SERVICEM8_APP_SECRET = "581b63324de34dc1b1be236ecce4155b"
+SERVICEM8_OAUTH_REDIRECT_URI = "http://localhost:5000/api/auth/servicem8/callback"
