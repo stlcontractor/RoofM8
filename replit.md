@@ -1,86 +1,75 @@
-# ServiceM8 Roof Measurement Simulator
+# RoofM8 - ServiceM8 Roof Measurement Addon
 
-A full-stack application that serves as a ServiceM8 add-on for automating roof measurements using simulated Google Solar API integration with ServiceM8 OAuth authentication.
+## Project Overview
+RoofM8 is a web-based roof measurement addon that uses the Google Solar API to automatically measure properties. It features username/password authentication with per-tier measurement limits (default 10 measurements per subscription tier).
 
-## Features
+## Architecture
 
-### Authentication
-- ServiceM8 OAuth 2.0 integration with App ID (470405) and App Secret
-- Session-based authentication with 7-day timeout
-- Secure cookie-based session storage
-- Protected measurement endpoints
+### Backend (Express.js + TypeScript)
+- **Authentication:** Username/password login with SHA256 hashing, 7-day session cookies
+- **Database:** PostgreSQL with Drizzle ORM
+- **API Routes:**
+  - `POST /api/auth/login` - Username/password login
+  - `GET /api/auth/me` - Get current user
+  - `POST /api/auth/logout` - Logout
+  - `GET /api/measurements` - List all measurements
+  - `GET /api/measurements/:id` - Get specific measurement
+  - `POST /api/measurements` - Create new measurement (checks limit)
 
-### Roof Measurement
-- Dashboard for viewing historical measurements
-- Form to input address and optional Job ID
-- Simulated Google Solar API integration returning:
-  - Total square footage calculation
-  - Pitch data for each roof side (North, South, East, West)
-  - Mock roof diagram images
-- Persistent storage in PostgreSQL database
+### Frontend (React + TypeScript + Vite)
+- **Pages:**
+  - `/login` - Login page (public)
+  - `/` - Dashboard with measurement list and form
+  - `/settings` - Settings page
+- **Authentication:** `useAuth()` hook manages user state via React Query
+- **Measurement Tracking:** UI shows `X/10 measurements used` in sidebar
 
-### Tech Stack
-- **Frontend**: React + TypeScript + TailwindCSS + Shadcn UI
-- **Backend**: Express.js + Node.js
-- **Database**: PostgreSQL with Drizzle ORM
-- **Authentication**: ServiceM8 OAuth 2.0
-- **Session Management**: Express cookie-parser
+### Database Schema
+- **users table:** id, username (unique), password (SHA256), measurementsUsed, measurementsLimit
+- **measurements table:** id, address, jobId (optional), totalSqFt, pitchData, diagramUrl, createdAt
 
-## Database Schema
+## Google Solar API Integration
+- **File:** `server/solar.ts`
+- **API Key:** Set via `GOOGLE_API_KEY` environment variable (no user input required)
+- **Behavior:**
+  1. Geocodes address to coordinates
+  2. Calls Google Solar API for real roof data
+  3. Falls back to simulated data if API unavailable
+  4. Returns totalSqFt and pitchData (roof pitch per side)
 
-### `measurements` table
-- `id`: Primary key (serial)
-- `jobId`: Optional ServiceM8 job identifier
-- `address`: Property address
-- `totalSqFt`: Calculated roof area in square feet
-- `pitchData`: JSON array of roof side pitches
-- `diagramUrl`: Image URL of roof diagram
-- `createdAt`: Timestamp
+## Measurement Limits & Billing
+- Each subscription tier allows a fixed number of measurement pulls (default 10)
+- Backend tracks `measurementsUsed` and `measurementsLimit` per user
+- When limit reached:
+  - Frontend shows "Measurement Limit Reached" alert
+  - Form becomes disabled
+  - POST to `/api/measurements` returns 403 with limit message
+- Admin can upgrade users by updating `measurementsLimit` in database
 
-### `users` table
-- `id`: Primary key (serial)
-- `servicem8UserId`: ServiceM8 user identifier
-- `servicem8AccessToken`: OAuth access token
-- `servicem8RefreshToken`: OAuth refresh token
-- `servicem8TokenExpiresAt`: Token expiration timestamp
-- `email`: User email
-- `name`: User name
-- `createdAt`, `updatedAt`: Timestamps
+## Default Test Credentials
+- **Username:** demo
+- **Password:** demo123
+- **Measurements available:** 10/10
 
-## Environment Variables
+## Deployment
+- **Production URL:** https://roof-m-8--lgregorybuildin.replit.app
+- **OAuth Redirect URI:** https://roof-m-8--lgregorybuildin.replit.app/api/auth/servicem8/callback
+- **Environment Variables:**
+  - `GOOGLE_API_KEY` - Google Maps/Solar API key (provided by RoofM8)
+  - `SESSION_SECRET` - Session encryption (managed by Replit)
+  - `DATABASE_URL` - PostgreSQL connection (managed by Replit)
 
-Set in Replit secrets (shared environment):
-- `SERVICEM8_APP_ID`: OAuth App ID
-- `SERVICEM8_APP_SECRET`: OAuth App Secret
-- `SERVICEM8_OAUTH_REDIRECT_URI`: Redirect URL (http://localhost:5000/api/auth/servicem8/callback)
-- `DATABASE_URL`: PostgreSQL connection string
+## Key Files
+- `server/routes.ts` - All API endpoints with auth & measurement limit checks
+- `server/storage.ts` - Database access layer with measurement tracking
+- `server/solar.ts` - Google Solar API client with geocoding
+- `shared/schema.ts` - Drizzle ORM schema (users + measurements)
+- `client/src/hooks/use-auth.ts` - Authentication state management
+- `client/src/pages/login.tsx` - Login page
+- `client/src/components/measurement-form.tsx` - Roof measurement form
 
-## API Routes
-
-### Authentication
-- `GET /api/auth/servicem8` - Initiate OAuth login
-- `GET /api/auth/servicem8/callback` - OAuth callback endpoint
-- `GET /api/auth/me` - Get current authenticated user
-- `POST /api/auth/logout` - Logout current user
-
-### Measurements
-- `GET /api/measurements` - List all measurements (authenticated)
-- `POST /api/measurements` - Create new measurement (authenticated)
-- `GET /api/measurements/:id` - Get specific measurement (authenticated)
-
-## Future Integration Steps
-
-To connect to the real Google Solar API:
-1. Obtain Google Maps API key with Solar API enabled
-2. Update `server/servicem8.ts` with actual API calls
-3. Replace simulated data generation with real API responses
-4. Implement proper error handling for API failures
-
-## Running the Application
-
-```bash
-npm run dev  # Start development server on port 5000
-npm run db:push  # Push database schema changes
-```
-
-The application seeds sample data on first run with two test measurements.
+## Future Enhancements
+- Integrate with real ServiceM8 marketplace for subscription verification
+- Add admin dashboard for user management and tier configuration
+- Email notifications when measurement limit is reached
+- Integration with ServiceM8 job system for automatic address lookup
