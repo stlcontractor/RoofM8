@@ -51,21 +51,42 @@ export async function registerRoutes(
 
       const tokenData = await servicem8Client.exchangeCodeForToken(code);
       
-      // For now, create a mock user (in production, fetch actual user data from ServiceM8)
-      const servicem8UserId = `servicem8_${Date.now()}`;
+      // Fetch user info and check subscription status
+      const isSubscribed = await servicem8Client.checkSubscription(tokenData.accessToken);
+
+      // Fetch user profile from ServiceM8 to get a real ID and name
+      const staffResponse = await fetch("https://api.servicem8.com/api_1.0/Staff.json", {
+        headers: { Authorization: `Bearer ${tokenData.accessToken}` }
+      });
+      
+      let me;
+      if (staffResponse.ok) {
+        const staff = await staffResponse.json() as any[];
+        me = staff.find(s => s.is_active === 1) || { uuid: `sm8_${Date.now()}`, first_name: "ServiceM8", last_name: "User" };
+      } else {
+        me = { uuid: `sm8_${Date.now()}`, first_name: "ServiceM8", last_name: "User" };
+      }
+
       const user = await storage.createOrUpdateUser({
-        servicem8UserId,
+        servicem8UserId: me.uuid,
         servicem8AccessToken: tokenData.accessToken,
         servicem8RefreshToken: tokenData.refreshToken,
         servicem8TokenExpiresAt: tokenData.expiresIn 
           ? new Date(Date.now() + tokenData.expiresIn * 1000)
           : null,
-        email: null,
-        name: "ServiceM8 User",
+        subscriptionStatus: isSubscribed ? "active" : "inactive",
+        email: me.email || null,
+        name: `${me.first_name} ${me.last_name}`,
       });
 
       const sessionId = createSession(user.id);
       res.cookie("session", sessionId, { httpOnly: true, maxAge: SESSION_TIMEOUT });
+      
+      if (!isSubscribed) {
+        // Redirect to a subscription page or show a message
+        // For now, we allow them in but the routes will block features
+      }
+      
       res.redirect("/");
     } catch (err) {
       console.error("OAuth callback error:", err);
@@ -97,13 +118,18 @@ export async function registerRoutes(
     res.json({ message: "Logged out successfully" });
   });
 
-  // Measurement routes with auth
+  // Measurement routes with auth and subscription check
   app.get(api.measurements.list.path, async (req, res) => {
     const sessionId = req.cookies.session;
     const userId = sessionId ? getSessionUser(sessionId) : null;
     
     if (!userId) {
       return res.status(401).json({ message: "Unauthorized" });
+    }
+
+    const user = await storage.getUserById(userId);
+    if (!user || user.subscriptionStatus !== "active") {
+      return res.status(403).json({ message: "Subscription required. Please subscribe via ServiceM8." });
     }
 
     const data = await storage.getMeasurements();
@@ -116,6 +142,11 @@ export async function registerRoutes(
     
     if (!userId) {
       return res.status(401).json({ message: "Unauthorized" });
+    }
+
+    const user = await storage.getUserById(userId);
+    if (!user || user.subscriptionStatus !== "active") {
+      return res.status(403).json({ message: "Subscription required. Please subscribe via ServiceM8." });
     }
 
     const id = Number(req.params.id);
@@ -135,6 +166,11 @@ export async function registerRoutes(
     
     if (!userId) {
       return res.status(401).json({ message: "Unauthorized" });
+    }
+
+    const user = await storage.getUserById(userId);
+    if (!user || user.subscriptionStatus !== "active") {
+      return res.status(403).json({ message: "Subscription required. Please subscribe via ServiceM8." });
     }
 
     try {

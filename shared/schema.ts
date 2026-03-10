@@ -18,6 +18,7 @@ export const users = pgTable("users", {
   servicem8AccessToken: text("servicem8_access_token"),
   servicem8RefreshToken: text("servicem8_refresh_token"),
   servicem8TokenExpiresAt: timestamp("servicem8_token_expires_at"),
+  subscriptionStatus: text("subscription_status").default("inactive"),
   email: text("email"),
   name: text("name"),
   createdAt: timestamp("created_at").defaultNow(),

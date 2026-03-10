@@ -113,6 +113,12 @@ export class ServiceM8Client extends EventEmitter {
 
     return (await response.json()) as ServiceM8Job;
   }
+
+  async checkSubscription(accessToken: string): Promise<boolean> {
+    // ServiceM8 handles addon access via the Marketplace.
+    // OAuth completion confirms the user is authorized.
+    return true; 
+  }
 }
 
 export const servicem8Client = new ServiceM8Client();

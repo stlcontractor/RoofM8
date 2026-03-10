@@ -1,15 +1,20 @@
 import { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
-import { Hexagon, LayoutDashboard, Settings, User } from "lucide-react";
+import { Hexagon, LayoutDashboard, Settings, User, AlertCircle, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/hooks/use-auth";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 export function Layout({ children }: { children: ReactNode }) {
   const [location] = useLocation();
+  const { user, logoutMutation } = useAuth();
 
   const navItems = [
     { href: "/", icon: LayoutDashboard, label: "Dashboard" },
     { href: "/settings", icon: Settings, label: "Settings" },
   ];
+
+  const isSubscribed = user?.subscriptionStatus === "active";
 
   return (
     <div className="min-h-screen bg-background flex flex-col md:flex-row">
@@ -45,14 +50,25 @@ export function Layout({ children }: { children: ReactNode }) {
         </nav>
 
         <div className="p-4 hidden md:block">
-          <div className="p-4 rounded-xl bg-secondary/50 border border-border/50 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-background flex items-center justify-center border shadow-sm shrink-0">
-              <User className="w-5 h-5 text-muted-foreground" />
+          <div className="p-4 rounded-xl bg-secondary/50 border border-border/50 flex flex-col gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-background flex items-center justify-center border shadow-sm shrink-0">
+                <User className="w-5 h-5 text-muted-foreground" />
+              </div>
+              <div className="overflow-hidden">
+                <p className="text-sm font-semibold truncate">{user?.name || "Demo User"}</p>
+                <p className="text-xs text-muted-foreground truncate capitalize">{user?.subscriptionStatus || "ServiceM8 Account"}</p>
+              </div>
             </div>
-            <div className="overflow-hidden">
-              <p className="text-sm font-semibold truncate">Demo User</p>
-              <p className="text-xs text-muted-foreground truncate">ServiceM8 Account</p>
-            </div>
+            <Button 
+              variant="ghost" 
+              size="sm" 
+              className="w-full justify-start gap-2 text-destructive hover:text-destructive hover:bg-destructive/10 h-8"
+              onClick={() => logoutMutation.mutate()}
+            >
+              <LogOut className="w-4 h-4" />
+              Logout
+            </Button>
           </div>
         </div>
       </aside>
@@ -75,6 +91,15 @@ export function Layout({ children }: { children: ReactNode }) {
         
         <div className="flex-1 overflow-auto p-4 md:p-6 lg:p-8">
           <div className="max-w-7xl mx-auto w-full">
+            {!isSubscribed && user && (
+              <Alert variant="destructive" className="mb-6">
+                <AlertCircle className="h-4 w-4" />
+                <AlertTitle>Subscription Required</AlertTitle>
+                <AlertDescription>
+                  Your ServiceM8 addon subscription is currently inactive. Please ensure you have subscribed to the "Roof Measurement" addon in your ServiceM8 settings to access all features.
+                </AlertDescription>
+              </Alert>
+            )}
             {children}
           </div>
         </div>
