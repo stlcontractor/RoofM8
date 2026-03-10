@@ -20,23 +20,16 @@ export const errorSchemas = {
 export const api = {
   auth: {
     login: {
-      method: 'GET' as const,
-      path: '/api/auth/servicem8' as const,
-      responses: {
-        302: z.void(),
-      },
-    },
-    callback: {
-      method: 'GET' as const,
-      path: '/api/auth/servicem8/callback' as const,
+      method: 'POST' as const,
+      path: '/api/auth/login' as const,
       input: z.object({
-        code: z.string(),
-        state: z.string(),
+        username: z.string(),
+        password: z.string(),
       }),
       responses: {
-        302: z.void(),
+        200: z.custom<typeof users.$inferSelect>(),
+        401: errorSchemas.unauthorized,
         400: errorSchemas.validation,
-        500: errorSchemas.internal,
       },
     },
     me: {

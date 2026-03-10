@@ -2,17 +2,17 @@ import type { Express } from "express";
 import type { Server } from "http";
 import { storage } from "./storage";
 import { api } from "@shared/routes";
-import { servicem8Client } from "./servicem8";
 import { solarClient } from "./solar";
 import { z } from "zod";
+import crypto from "crypto";
 
 const SESSION_TIMEOUT = 7 * 24 * 60 * 60 * 1000; // 7 days
 
-// Simple in-memory session store (in production, use express-session with a database store)
+// Simple in-memory session store
 const sessions = new Map<string, { userId: number; createdAt: number }>();
 
 function createSession(userId: number): string {
-  const sessionId = Math.random().toString(36).substring(7);
+  const sessionId = crypto.randomBytes(32).toString('hex');
   sessions.set(sessionId, { userId, createdAt: Date.now() });
   return sessionId;
 }
@@ -31,66 +31,33 @@ function deleteSession(sessionId: string): void {
   sessions.delete(sessionId);
 }
 
+function hashPassword(password: string): string {
+  return crypto.createHash('sha256').update(password).digest('hex');
+}
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
   
   // Auth routes
-  app.get(api.auth.login.path, (req, res) => {
-    const state = Math.random().toString(36).substring(7);
-    res.redirect(servicem8Client.getAuthorizationUrl(state));
-  });
-
-  app.get(api.auth.callback.path, async (req, res) => {
+  app.post(api.auth.login.path, async (req, res) => {
     try {
-      const { code } = req.query;
-      if (!code || typeof code !== "string") {
-        return res.status(400).json({ message: "Missing authorization code" });
-      }
-
-      const tokenData = await servicem8Client.exchangeCodeForToken(code);
+      const { username, password } = api.auth.login.input.parse(req.body);
       
-      // Fetch user info and check subscription status
-      const isSubscribed = await servicem8Client.checkSubscription(tokenData.accessToken);
-
-      // Fetch user profile from ServiceM8 to get a real ID and name
-      const staffResponse = await fetch("https://api.servicem8.com/api_1.0/Staff.json", {
-        headers: { Authorization: `Bearer ${tokenData.accessToken}` }
-      });
-      
-      let me;
-      if (staffResponse.ok) {
-        const staff = await staffResponse.json() as any[];
-        me = staff.find(s => s.is_active === 1) || { uuid: `sm8_${Date.now()}`, first_name: "ServiceM8", last_name: "User" };
-      } else {
-        me = { uuid: `sm8_${Date.now()}`, first_name: "ServiceM8", last_name: "User" };
+      const user = await storage.getUserByUsername(username);
+      if (!user || user.password !== hashPassword(password)) {
+        return res.status(401).json({ message: "Invalid username or password" });
       }
-
-      const user = await storage.createOrUpdateUser({
-        servicem8UserId: me.uuid,
-        servicem8AccessToken: tokenData.accessToken,
-        servicem8RefreshToken: tokenData.refreshToken,
-        servicem8TokenExpiresAt: tokenData.expiresIn 
-          ? new Date(Date.now() + tokenData.expiresIn * 1000)
-          : null,
-        subscriptionStatus: isSubscribed ? "active" : "inactive",
-        email: me.email || null,
-        name: `${me.first_name} ${me.last_name}`,
-      });
 
       const sessionId = createSession(user.id);
       res.cookie("session", sessionId, { httpOnly: true, maxAge: SESSION_TIMEOUT });
-      
-      if (!isSubscribed) {
-        // Redirect to a subscription page or show a message
-        // For now, we allow them in but the routes will block features
-      }
-      
-      res.redirect("/");
+      res.json(user);
     } catch (err) {
-      console.error("OAuth callback error:", err);
-      res.status(500).json({ message: "Authentication failed" });
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid input" });
+      }
+      res.status(500).json({ message: "Login failed" });
     }
   });
 
@@ -128,8 +95,8 @@ export async function registerRoutes(
     }
 
     const user = await storage.getUserById(userId);
-    if (!user || user.subscriptionStatus !== "active") {
-      return res.status(403).json({ message: "Subscription required. Please subscribe via ServiceM8." });
+    if (!user) {
+      return res.status(401).json({ message: "User not found" });
     }
 
     const data = await storage.getMeasurements();
@@ -145,8 +112,8 @@ export async function registerRoutes(
     }
 
     const user = await storage.getUserById(userId);
-    if (!user || user.subscriptionStatus !== "active") {
-      return res.status(403).json({ message: "Subscription required. Please subscribe via ServiceM8." });
+    if (!user) {
+      return res.status(401).json({ message: "User not found" });
     }
 
     const id = Number(req.params.id);
@@ -169,8 +136,15 @@ export async function registerRoutes(
     }
 
     const user = await storage.getUserById(userId);
-    if (!user || user.subscriptionStatus !== "active") {
-      return res.status(403).json({ message: "Subscription required. Please subscribe via ServiceM8." });
+    if (!user) {
+      return res.status(401).json({ message: "User not found" });
+    }
+
+    // Check measurement limit
+    if (user.measurementsUsed >= user.measurementsLimit) {
+      return res.status(403).json({ 
+        message: `Measurement limit reached. You have used ${user.measurementsUsed}/${user.measurementsLimit} measurements. Please upgrade your plan.` 
+      });
     }
 
     try {
@@ -188,6 +162,10 @@ export async function registerRoutes(
       };
 
       const newMeasurement = await storage.createMeasurement(measurementData);
+      
+      // Increment measurement count
+      await storage.incrementMeasurementCount(userId);
+
       res.status(201).json(newMeasurement);
     } catch (err) {
       if (err instanceof z.ZodError) {

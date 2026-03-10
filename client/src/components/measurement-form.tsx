@@ -15,7 +15,7 @@ type FormValues = z.infer<typeof api.measurements.create.input>;
 export function MeasurementForm({ onSuccess }: { onSuccess?: (id: number) => void }) {
   const { mutate: createMeasurement, isPending } = useCreateMeasurement();
   const { user } = useAuth();
-  const isSubscribed = user?.subscriptionStatus === "active";
+  const isOutOfMeasurements = user && user.measurementsUsed >= user.measurementsLimit;
 
   const form = useForm<FormValues>({
     resolver: zodResolver(api.measurements.create.input),
@@ -36,10 +36,10 @@ export function MeasurementForm({ onSuccess }: { onSuccess?: (id: number) => voi
 
   return (
     <Card className="shadow-soft border-border/60 overflow-hidden relative">
-      {!isSubscribed && (
+      {isOutOfMeasurements && (
         <div className="absolute inset-0 z-20 bg-background/60 backdrop-blur-[2px] flex flex-col items-center justify-center p-6 text-center">
           <Lock className="w-8 h-8 text-muted-foreground mb-2" />
-          <p className="text-sm font-bold">Subscription Required</p>
+          <p className="text-sm font-bold">Measurement Limit Reached</p>
         </div>
       )}
       <div className="absolute top-0 right-0 p-32 bg-primary/5 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none" />
@@ -68,7 +68,7 @@ export function MeasurementForm({ onSuccess }: { onSuccess?: (id: number) => voi
                         placeholder="123 Main St, Springfield, IL" 
                         className="pl-9 bg-background/50 h-11"
                         {...field} 
-                        disabled={!isSubscribed}
+                        disabled={isOutOfMeasurements}
                       />
                     </div>
                   </FormControl>
@@ -90,7 +90,7 @@ export function MeasurementForm({ onSuccess }: { onSuccess?: (id: number) => voi
                         placeholder="e.g. JOB-4829" 
                         className="pl-9 bg-background/50 h-11"
                         {...field} 
-                        disabled={!isSubscribed}
+                        disabled={isOutOfMeasurements}
                       />
                     </div>
                   </FormControl>
@@ -102,7 +102,7 @@ export function MeasurementForm({ onSuccess }: { onSuccess?: (id: number) => voi
             <Button 
               type="submit" 
               className="w-full h-12 text-base shadow-md shadow-primary/20 hover:shadow-lg hover:shadow-primary/30 transition-all duration-300 gap-2"
-              disabled={isPending || !isSubscribed}
+              disabled={isPending || isOutOfMeasurements}
             >
               {isPending ? (
                 <>

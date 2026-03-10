@@ -14,13 +14,10 @@ export const measurements = pgTable("measurements", {
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
-  servicem8UserId: text("servicem8_user_id").unique(),
-  servicem8AccessToken: text("servicem8_access_token"),
-  servicem8RefreshToken: text("servicem8_refresh_token"),
-  servicem8TokenExpiresAt: timestamp("servicem8_token_expires_at"),
-  subscriptionStatus: text("subscription_status").default("inactive"),
-  email: text("email"),
-  name: text("name"),
+  username: text("username").unique().notNull(),
+  password: text("password").notNull(),
+  measurementsUsed: integer("measurements_used").default(0),
+  measurementsLimit: integer("measurements_limit").default(10),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });

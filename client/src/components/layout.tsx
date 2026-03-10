@@ -14,7 +14,8 @@ export function Layout({ children }: { children: ReactNode }) {
     { href: "/settings", icon: Settings, label: "Settings" },
   ];
 
-  const isSubscribed = user?.subscriptionStatus === "active";
+  const measurementsRemaining = user ? user.measurementsLimit - user.measurementsUsed : 0;
+  const isOutOfMeasurements = user && user.measurementsUsed >= user.measurementsLimit;
 
   return (
     <div className="min-h-screen bg-background flex flex-col md:flex-row">
@@ -56,8 +57,8 @@ export function Layout({ children }: { children: ReactNode }) {
                 <User className="w-5 h-5 text-muted-foreground" />
               </div>
               <div className="overflow-hidden">
-                <p className="text-sm font-semibold truncate">{user?.name || "Demo User"}</p>
-                <p className="text-xs text-muted-foreground truncate capitalize">{user?.subscriptionStatus || "ServiceM8 Account"}</p>
+                <p className="text-sm font-semibold truncate">{user?.username}</p>
+                <p className="text-xs text-muted-foreground truncate">{measurementsRemaining}/{user?.measurementsLimit} measurements left</p>
               </div>
             </div>
             <Button 
@@ -91,12 +92,12 @@ export function Layout({ children }: { children: ReactNode }) {
         
         <div className="flex-1 overflow-auto p-4 md:p-6 lg:p-8">
           <div className="max-w-7xl mx-auto w-full">
-            {!isSubscribed && user && (
+            {isOutOfMeasurements && (
               <Alert variant="destructive" className="mb-6">
                 <AlertCircle className="h-4 w-4" />
-                <AlertTitle>Subscription Required</AlertTitle>
+                <AlertTitle>Measurement Limit Reached</AlertTitle>
                 <AlertDescription>
-                  Your ServiceM8 addon subscription is currently inactive. Please ensure you have subscribed to the "Roof Measurement" addon in your ServiceM8 settings to access all features.
+                  You have used all {user?.measurementsLimit} of your allowed measurements. Please upgrade your subscription to continue.
                 </AlertDescription>
               </Alert>
             )}

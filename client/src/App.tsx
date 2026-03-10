@@ -1,4 +1,4 @@
-import { Switch, Route } from "wouter";
+import { Switch, Route, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -6,8 +6,49 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import Dashboard from "@/pages/dashboard";
 import Settings from "@/pages/settings";
+import LoginPage from "@/pages/login";
+import { useAuth } from "@/hooks/use-auth";
+
+function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
+  const { user, isLoading } = useAuth();
+  const [, navigate] = useLocation();
+
+  if (isLoading) {
+    return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
+  }
+
+  if (!user) {
+    navigate("/login");
+    return null;
+  }
+
+  return <Component />;
+}
 
 function Router() {
+  const [location] = useLocation();
+  const { user, isLoading } = useAuth();
+
+  // Don't require auth for login page
+  if (location === "/login") {
+    return (
+      <Switch>
+        <Route path="/login" component={LoginPage} />
+        <Route component={NotFound} />
+      </Switch>
+    );
+  }
+
+  // If user is not loaded yet, show loading
+  if (isLoading) {
+    return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
+  }
+
+  // If not logged in, redirect to login
+  if (!user) {
+    return <LoginPage />;
+  }
+
   return (
     <Switch>
       <Route path="/" component={Dashboard} />

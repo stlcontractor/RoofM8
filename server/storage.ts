@@ -12,9 +12,10 @@ export interface IStorage {
   getMeasurement(id: number): Promise<Measurement | undefined>;
   createMeasurement(measurement: typeof measurements.$inferInsert): Promise<Measurement>;
   
-  getUserByServiceM8Id(servicem8UserId: string): Promise<User | undefined>;
-  createOrUpdateUser(user: typeof users.$inferInsert): Promise<User>;
+  getUserByUsername(username: string): Promise<User | undefined>;
+  createUser(user: typeof users.$inferInsert): Promise<User>;
   getUserById(id: number): Promise<User | undefined>;
+  incrementMeasurementCount(userId: number): Promise<User>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -32,8 +33,8 @@ export class DatabaseStorage implements IStorage {
     return newMeasurement;
   }
 
-  async getUserByServiceM8Id(servicem8UserId: string): Promise<User | undefined> {
-    const [user] = await db.select().from(users).where(eq(users.servicem8UserId, servicem8UserId));
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.username, username));
     return user;
   }
 
@@ -42,16 +43,21 @@ export class DatabaseStorage implements IStorage {
     return user;
   }
 
-  async createOrUpdateUser(user: typeof users.$inferInsert): Promise<User> {
-    if (user.servicem8UserId) {
-      const existing = await this.getUserByServiceM8Id(user.servicem8UserId);
-      if (existing) {
-        const [updated] = await db.update(users).set(user).where(eq(users.id, existing.id)).returning();
-        return updated;
-      }
-    }
+  async createUser(user: typeof users.$inferInsert): Promise<User> {
     const [newUser] = await db.insert(users).values(user).returning();
     return newUser;
+  }
+
+  async incrementMeasurementCount(userId: number): Promise<User> {
+    const user = await this.getUserById(userId);
+    if (!user) throw new Error("User not found");
+    
+    const [updated] = await db
+      .update(users)
+      .set({ measurementsUsed: user.measurementsUsed + 1 })
+      .where(eq(users.id, userId))
+      .returning();
+    return updated;
   }
 }
 
