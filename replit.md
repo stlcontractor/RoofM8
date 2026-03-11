@@ -68,6 +68,16 @@ RoofM8 is a web-based roof measurement addon that uses the Google Solar API to a
 - `client/src/pages/login.tsx` - Login page
 - `client/src/components/measurement-form.tsx` - Roof measurement form
 
+## Known Platform Notes
+- The "Start application" workflow runs without `waitForPort` — Replit's port detection mechanism does not reliably detect port 5000 in this environment, but the app runs correctly and responds on port 5000. Do NOT add `waitForPort: 5000` to the workflow configuration.
+- `server/db.ts` has a PostgreSQL pool error handler to prevent uncaught connection errors from crashing the process.
+
+## Dependency Notes (last updated March 2026)
+- minimatch: 9.0.9 (security fix applied)
+- rollup: 4.59.0 (security fix applied)
+- tsx: 4.20.5
+- TypeScript type fix in `client/src/hooks/use-auth.ts`: uses `import type { User }` from `@shared/schema`
+
 ## Future Enhancements
 - Integrate with real ServiceM8 marketplace for subscription verification
 - Add admin dashboard for user management and tier configuration

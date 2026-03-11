@@ -1,9 +1,7 @@
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { apiRequest, queryClient } from '@/lib/queryClient';
 import { api } from '@shared/routes';
-import type { typeof users } from '@shared/schema';
-
-type User = typeof users.$inferSelect;
+import type { User } from '@shared/schema';
 
 export function useAuth() {
   const { data: user, isLoading } = useQuery({
