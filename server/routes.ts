@@ -35,6 +35,11 @@ function hashPassword(password: string): string {
   return crypto.createHash('sha256').update(password).digest('hex');
 }
 
+function sanitizeUser(user: Record<string, unknown>) {
+  const { password: _, ...rest } = user;
+  return rest;
+}
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
@@ -52,7 +57,7 @@ export async function registerRoutes(
 
       const sessionId = createSession(user.id);
       res.cookie("session", sessionId, { httpOnly: true, maxAge: SESSION_TIMEOUT });
-      res.json(user);
+      res.json(sanitizeUser(user as unknown as Record<string, unknown>));
     } catch (err) {
       if (err instanceof z.ZodError) {
         return res.status(400).json({ message: "Invalid input" });
@@ -73,7 +78,7 @@ export async function registerRoutes(
     }
 
     const user = await storage.getUserById(userId);
-    res.json(user || null);
+    res.json(user ? sanitizeUser(user as unknown as Record<string, unknown>) : null);
   });
 
   app.post(api.auth.logout.path, (req, res) => {

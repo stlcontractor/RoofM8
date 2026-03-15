@@ -49,11 +49,10 @@ RoofM8 is a web-based roof measurement addon that uses the Google Solar API to a
 ## Default Test Credentials
 - **Username:** demo
 - **Password:** demo123
-- **Measurements available:** 10/10
+- **Measurements used:** 0/10
 
 ## Deployment
 - **Production URL:** https://roof-m-8--lgregorybuildin.replit.app
-- **OAuth Redirect URI:** https://roof-m-8--lgregorybuildin.replit.app/api/auth/servicem8/callback
 - **Environment Variables:**
   - `GOOGLE_API_KEY` - Google Maps/Solar API key (provided by RoofM8)
   - `SESSION_SECRET` - Session encryption (managed by Replit)
