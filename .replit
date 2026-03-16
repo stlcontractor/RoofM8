@@ -8,6 +8,10 @@ channel = "stable-24_05"
 [[ports]]
 localPort = 5000
 
+[[ports]]
+localPort = 5001
+externalPort = 80
+
 [env]
 PORT = "5000"
 
