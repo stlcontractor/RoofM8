@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { useMeasurement } from "@/hooks/use-measurements";
+import { MaterialsBreakdown } from "./materials-breakdown";
 
 export function MeasurementDetail({ id }: { id: number | null }) {
   const { data: measurement, isLoading } = useMeasurement(id);
@@ -41,7 +42,6 @@ export function MeasurementDetail({ id }: { id: number | null }) {
 
   if (!measurement) return null;
 
-  // Assuming pitchData is stored as JSON array in the DB
   const pitchData = Array.isArray(measurement.pitchData) 
     ? measurement.pitchData 
     : [];
@@ -62,12 +62,12 @@ export function MeasurementDetail({ id }: { id: number | null }) {
               </span>
             )}
           </div>
-          <h2 className="text-2xl sm:text-3xl font-bold flex items-start gap-2 mt-2">
+          <h2 className="text-2xl sm:text-3xl font-bold flex items-start gap-2 mt-2" data-testid="text-measurement-address">
             <MapPin className="w-6 h-6 text-primary shrink-0 mt-1" />
             {measurement.address}
           </h2>
         </div>
-        <Button variant="outline" className="shrink-0 gap-2">
+        <Button variant="outline" className="shrink-0 gap-2" data-testid="button-view-servicem8">
           <ExternalLink className="w-4 h-4" />
           View in ServiceM8
         </Button>
@@ -84,7 +84,7 @@ export function MeasurementDetail({ id }: { id: number | null }) {
           </CardHeader>
           <CardContent className="relative z-10">
             <div className="flex items-baseline gap-2">
-              <span className="text-4xl lg:text-5xl font-extrabold tracking-tighter text-foreground">
+              <span className="text-4xl lg:text-5xl font-extrabold tracking-tighter text-foreground" data-testid="text-total-sqft">
                 {measurement.totalSqFt.toLocaleString()}
               </span>
               <span className="text-muted-foreground font-medium">sq ft</span>
@@ -111,6 +111,7 @@ export function MeasurementDetail({ id }: { id: number | null }) {
                   src={measurement.diagramUrl} 
                   alt="Roof Diagram" 
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" 
+                  data-testid="img-roof-diagram"
                 />
                 <div className="absolute inset-0 ring-1 ring-inset ring-black/10 rounded-xl pointer-events-none" />
               </div>
@@ -121,8 +122,6 @@ export function MeasurementDetail({ id }: { id: number | null }) {
                 </div>
                 <p className="font-medium text-foreground">Diagram Processed</p>
                 <p className="text-xs text-muted-foreground">Geometry available via API</p>
-                {/* Unsplash abstract tech background as a nice fallback filler if requested, but a clean placeholder is usually better for business tools. Adding one just for visual flair if diagramUrl is missing */}
-                {/* roof diagram abstract architectural model */}
                 <div className="absolute inset-0 opacity-10 mix-blend-overlay">
                   <img src="https://images.unsplash.com/photo-1503387762-592deb58ef4e?w=800&q=80" alt="background pattern" className="w-full h-full object-cover" />
                 </div>
@@ -132,7 +131,7 @@ export function MeasurementDetail({ id }: { id: number | null }) {
         </Card>
       </div>
 
-      <Card className="shadow-soft border-border/60 flex-1">
+      <Card className="shadow-soft border-border/60">
         <CardHeader>
           <CardTitle>Pitch Analysis</CardTitle>
           <CardDescription>Breakdown of roof facets and their respective inclines</CardDescription>
@@ -150,8 +149,8 @@ export function MeasurementDetail({ id }: { id: number | null }) {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {pitchData.map((data: any, idx) => (
-                    <TableRow key={idx} className="hover:bg-primary/5 transition-colors">
+                  {pitchData.map((data: any, idx: number) => (
+                    <TableRow key={idx} className="hover:bg-primary/5 transition-colors" data-testid={`row-pitch-${idx}`}>
                       <TableCell className="font-medium">Side {idx + 1}</TableCell>
                       <TableCell>{data.side}</TableCell>
                       <TableCell className="text-right font-mono">{data.pitch}°</TableCell>
@@ -170,6 +169,8 @@ export function MeasurementDetail({ id }: { id: number | null }) {
           )}
         </CardContent>
       </Card>
+
+      <MaterialsBreakdown measurement={measurement} />
     </div>
   );
 }

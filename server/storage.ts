@@ -3,7 +3,8 @@ import {
   measurements,
   users,
   type Measurement,
-  type User
+  type User,
+  type RoofingBreakdown
 } from "@shared/schema";
 import { eq } from "drizzle-orm";
 
@@ -11,6 +12,7 @@ export interface IStorage {
   getMeasurements(): Promise<Measurement[]>;
   getMeasurement(id: number): Promise<Measurement | undefined>;
   createMeasurement(measurement: typeof measurements.$inferInsert): Promise<Measurement>;
+  updateMeasurementPipeBoots(id: number, pipeBoots: RoofingBreakdown["pipeBoots"]): Promise<Measurement | undefined>;
   
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: typeof users.$inferInsert): Promise<User>;
@@ -31,6 +33,21 @@ export class DatabaseStorage implements IStorage {
   async createMeasurement(measurement: typeof measurements.$inferInsert): Promise<Measurement> {
     const [newMeasurement] = await db.insert(measurements).values(measurement).returning();
     return newMeasurement;
+  }
+
+  async updateMeasurementPipeBoots(id: number, pipeBoots: RoofingBreakdown["pipeBoots"]): Promise<Measurement | undefined> {
+    const existing = await this.getMeasurement(id);
+    if (!existing || !existing.roofingBreakdown) return undefined;
+
+    const breakdown = existing.roofingBreakdown as RoofingBreakdown;
+    const updated = { ...breakdown, pipeBoots };
+
+    const [result] = await db
+      .update(measurements)
+      .set({ roofingBreakdown: updated })
+      .where(eq(measurements.id, id))
+      .returning();
+    return result;
   }
 
   async getUserByUsername(username: string): Promise<User | undefined> {

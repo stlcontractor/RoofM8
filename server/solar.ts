@@ -1,3 +1,5 @@
+import type { RoofGeometry } from "@shared/schema";
+
 interface SolarPotential {
   maxArraySqFt: number;
   maxArrayWatts: number;
@@ -13,6 +15,10 @@ interface RoofSegmentStat {
   pitchDegrees: number;
   area: {
     squareMeters: number;
+  };
+  boundingBox?: {
+    sw: { latitude: number; longitude: number };
+    ne: { latitude: number; longitude: number };
   };
 }
 
@@ -40,10 +46,14 @@ export interface MeasurementData {
   totalSqFt: number;
   pitchData: Array<{ side: string; pitch: number }>;
   diagramUrl?: string;
+  roofGeometry: RoofGeometry;
 }
 
 const GOOGLE_SOLAR_API_BASE = "https://solar.googleapis.com/v1";
 const GOOGLE_GEOCODING_API_BASE = "https://maps.googleapis.com/maps/api";
+
+const SQ_METERS_TO_SQ_FEET = 10.7639;
+const METERS_TO_FEET = 3.28084;
 
 export class GoogleSolarClient {
   private apiKey: string;
@@ -88,7 +98,6 @@ export class GoogleSolarClient {
   }
 
   async getSolarMeasurement(address: string): Promise<MeasurementData> {
-    // Fallback to simulated data if API key is not configured
     if (!this.apiKey) {
       return this.getFallbackMeasurement(address);
     }
@@ -122,10 +131,25 @@ export class GoogleSolarClient {
   private processSolarData(data: SolarAPIResponse): MeasurementData {
     const { solarPotential } = data;
 
-    // Convert max array sq ft (already in sq ft from API)
-    const totalSqFt = Math.round(solarPotential.maxArraySqFt);
+    const segments = solarPotential.roofSegmentStats.map((segment, idx) => {
+      const areaSqFt = Math.round(segment.area.squareMeters * SQ_METERS_TO_SQ_FEET);
+      return {
+        areaSqFt,
+        pitchDegrees: Math.round(segment.pitchDegrees),
+        azimuthDegrees: Math.round(segment.azimuthDegrees),
+        orientation: segment.orientation || `Azimuth ${Math.round(segment.azimuthDegrees)}°`,
+      };
+    });
 
-    // Extract pitch data from roof segments
+    const totalAreaSqFt = segments.reduce((sum, s) => sum + s.areaSqFt, 0);
+
+    const ridgeLinFt = this.estimateRidgeLength(segments, totalAreaSqFt);
+    const hipLinFt = this.estimateHipLength(segments, totalAreaSqFt);
+    const eavePerimeterLinFt = this.estimateEavePerimeter(totalAreaSqFt, segments);
+    const wallIntersectionLinFt = this.estimateWallIntersections(segments);
+
+    const totalSqFt = totalAreaSqFt || Math.round(solarPotential.maxArraySqFt) || 0;
+
     const pitchMap: { [key: string]: number } = {};
     solarPotential.roofSegmentStats.forEach((segment) => {
       const orientation = segment.orientation || `Azimuth ${Math.round(segment.azimuthDegrees)}°`;
@@ -139,24 +163,71 @@ export class GoogleSolarClient {
       pitch,
     }));
 
-    // Generate a diagram URL based on location (using Google Static Maps as fallback)
     const diagramUrl = `https://maps.googleapis.com/maps/api/staticmap?center=${data.solarPotential.roofSegmentStats[0]?.azimuthDegrees || 0}&zoom=19&size=400x400&style=feature:all|element:labels|visibility:off&key=${this.apiKey}`;
 
     return {
       totalSqFt: totalSqFt || 0,
       pitchData: pitchData.length > 0 ? pitchData : this.getDefaultPitchData(),
       diagramUrl,
+      roofGeometry: {
+        segments,
+        totalAreaSqFt,
+        ridgeLinFt,
+        hipLinFt,
+        eavePerimeterLinFt,
+        wallIntersectionLinFt,
+      },
     };
   }
 
+  private estimateRidgeLength(segments: { areaSqFt: number; pitchDegrees: number }[], totalArea: number): number {
+    const avgWidth = Math.sqrt(totalArea);
+    return Math.round(avgWidth * 0.6);
+  }
+
+  private estimateHipLength(segments: { areaSqFt: number; pitchDegrees: number }[], totalArea: number): number {
+    if (segments.length <= 2) return 0;
+    const avgDim = Math.sqrt(totalArea);
+    return Math.round(avgDim * 0.4 * Math.min(segments.length - 2, 4));
+  }
+
+  private estimateEavePerimeter(totalArea: number, segments: { areaSqFt: number; pitchDegrees: number }[]): number {
+    const avgDim = Math.sqrt(totalArea);
+    const perimeterFactor = segments.length >= 4 ? 3.2 : 2.8;
+    return Math.round(avgDim * perimeterFactor);
+  }
+
+  private estimateWallIntersections(segments: { areaSqFt: number }[]): number {
+    if (segments.length <= 2) return 0;
+    return Math.round(segments.length * 6);
+  }
+
   private getFallbackMeasurement(address: string): MeasurementData {
-    // Simulated fallback data when API is not available
     console.info("Using fallback measurement data for:", address);
     const totalSqFt = Math.floor(Math.random() * 2000) + 1500;
+    const pitchData = this.getDefaultPitchData();
+
+    const segments = pitchData.map((p) => ({
+      areaSqFt: Math.round(totalSqFt / pitchData.length),
+      pitchDegrees: p.pitch,
+      azimuthDegrees: { North: 0, South: 180, East: 90, West: 270 }[p.side] || 0,
+      orientation: p.side,
+    }));
+
+    const avgDim = Math.sqrt(totalSqFt);
+
     return {
       totalSqFt,
-      pitchData: this.getDefaultPitchData(),
+      pitchData,
       diagramUrl: `https://picsum.photos/seed/${address.replace(/\s/g, '')}/800/600`,
+      roofGeometry: {
+        segments,
+        totalAreaSqFt: totalSqFt,
+        ridgeLinFt: Math.round(avgDim * 0.6),
+        hipLinFt: Math.round(avgDim * 0.8),
+        eavePerimeterLinFt: Math.round(avgDim * 3.0),
+        wallIntersectionLinFt: Math.round(segments.length * 6),
+        },
     };
   }
 

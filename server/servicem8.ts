@@ -115,10 +115,78 @@ export class ServiceM8Client extends EventEmitter {
   }
 
   async checkSubscription(accessToken: string): Promise<boolean> {
-    // ServiceM8 handles addon access via the Marketplace.
-    // OAuth completion confirms the user is authorized.
     return true; 
+  }
+
+  async postJobDiaryAttachment(
+    jobId: string,
+    accessToken: string,
+    pdfBuffer: Buffer,
+    filename: string
+  ): Promise<void> {
+    const boundary = `----FormBoundary${Date.now()}`;
+
+    const fields: Array<{ name: string; value: string }> = [
+      { name: "related_object", value: "job" },
+      { name: "related_object_uuid", value: jobId },
+      { name: "active", value: "1" },
+      { name: "file_type", value: ".pdf" },
+    ];
+
+    const parts: Buffer[] = [];
+    for (const field of fields) {
+      parts.push(
+        Buffer.from(
+          `--${boundary}\r\nContent-Disposition: form-data; name="${field.name}"\r\n\r\n${field.value}\r\n`
+        )
+      );
+    }
+
+    parts.push(
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: application/pdf\r\n\r\n`
+      )
+    );
+    parts.push(pdfBuffer);
+    parts.push(Buffer.from(`\r\n--${boundary}--\r\n`));
+
+    const body = Buffer.concat(parts);
+
+    const response = await fetch(
+      `${SERVICEM8_API_BASE}/attachments.json`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": `multipart/form-data; boundary=${boundary}`,
+        },
+        body,
+      }
+    );
+
+    if (!response.ok) {
+      const text = await response.text();
+      throw new Error(`Failed to post diary attachment: ${response.status} ${text}`);
+    }
   }
 }
 
-export const servicem8Client = new ServiceM8Client();
+let servicem8ClientInstance: ServiceM8Client | null = null;
+
+export function getServiceM8Client(): ServiceM8Client | null {
+  if (servicem8ClientInstance) return servicem8ClientInstance;
+  try {
+    servicem8ClientInstance = new ServiceM8Client();
+    return servicem8ClientInstance;
+  } catch {
+    return null;
+  }
+}
+
+export const servicem8Client = (() => {
+  try {
+    return new ServiceM8Client();
+  } catch {
+    return null;
+  }
+})();

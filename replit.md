@@ -14,7 +14,9 @@ RoofM8 is a web-based roof measurement addon that uses the Google Solar API to a
   - `POST /api/auth/logout` - Logout
   - `GET /api/measurements` - List all measurements
   - `GET /api/measurements/:id` - Get specific measurement
-  - `POST /api/measurements` - Create new measurement (checks limit)
+  - `POST /api/measurements` - Create new measurement (checks limit, computes roofing breakdown)
+  - `PATCH /api/measurements/:id/pipe-boots` - Override pipe boot sizes/quantities
+  - `POST /api/measurements/:id/post-diary` - Post PDF report to ServiceM8 job diary
 
 ### Frontend (React + TypeScript + Vite)
 - **Pages:**
@@ -26,7 +28,7 @@ RoofM8 is a web-based roof measurement addon that uses the Google Solar API to a
 
 ### Database Schema
 - **users table:** id, username (unique), password (SHA256), measurementsUsed, measurementsLimit
-- **measurements table:** id, address, jobId (optional), totalSqFt, pitchData, diagramUrl, createdAt
+- **measurements table:** id, address, jobId (optional), totalSqFt, pitchData, diagramUrl, roofGeometry (JSONB), roofingBreakdown (JSONB), createdAt
 
 ## Google Solar API Integration
 - **File:** `server/solar.ts`
@@ -58,14 +60,30 @@ RoofM8 is a web-based roof measurement addon that uses the Google Solar API to a
   - `SESSION_SECRET` - Session encryption (managed by Replit)
   - `DATABASE_URL` - PostgreSQL connection (managed by Replit)
 
+## Roofing Materials Breakdown
+- **Calculator:** `server/roofingCalc.ts` - Pure functions that compute materials from roof geometry
+  - Shingle squares with configurable waste factor (10% standard, 15% hip/complex)
+  - Ridge & hip cap linear feet
+  - Drip edge linear feet (eave perimeter)
+  - Starter shingle bundles (105 lin ft per bundle)
+  - Auto-estimated pipe boots based on roof area
+  - Step flashing linear feet
+- **UI Component:** `client/src/components/materials-breakdown.tsx` - Collapsible card with materials table, waste factor toggle, editable pipe boots
+- **PDF Generation:** `client/src/lib/pdf-generator.ts` - Client-side PDF using jspdf with full materials list, address, job ID
+- **ServiceM8 Diary:** POST `/api/measurements/:id/post-diary` - Posts PDF report to ServiceM8 job diary when Job ID present
+
 ## Key Files
 - `server/routes.ts` - All API endpoints with auth & measurement limit checks
 - `server/storage.ts` - Database access layer with measurement tracking
-- `server/solar.ts` - Google Solar API client with geocoding
-- `shared/schema.ts` - Drizzle ORM schema (users + measurements)
+- `server/solar.ts` - Google Solar API client with geocoding & roof geometry extraction
+- `server/roofingCalc.ts` - Roofing materials calculator
+- `shared/schema.ts` - Drizzle ORM schema (users + measurements + roofing types)
 - `client/src/hooks/use-auth.ts` - Authentication state management
+- `client/src/hooks/use-measurements.ts` - Measurement queries & mutations (includes pipe boot update)
 - `client/src/pages/login.tsx` - Login page
 - `client/src/components/measurement-form.tsx` - Roof measurement form
+- `client/src/components/materials-breakdown.tsx` - Materials breakdown card
+- `client/src/lib/pdf-generator.ts` - PDF report generator
 
 ## Known Platform Notes
 - The "Start application" workflow runs without `waitForPort` — Replit's port detection mechanism does not reliably detect port 5000 in this environment, but the app runs correctly and responds on port 5000. Do NOT add `waitForPort: 5000` to the workflow configuration.

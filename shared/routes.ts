@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { insertMeasurementSchema, measurements, users } from './schema';
+import { insertMeasurementSchema, measurements, users, pipeBootSchema } from './schema';
+export type { CreateMeasurementRequest } from './schema';
 
 export const errorSchemas = {
   validation: z.object({
@@ -76,6 +77,19 @@ export const api = {
       path: '/api/measurements/:id' as const,
       responses: {
         200: z.custom<typeof measurements.$inferSelect>(),
+        401: errorSchemas.unauthorized,
+        404: errorSchemas.notFound,
+      },
+    },
+    updatePipeBoots: {
+      method: 'PATCH' as const,
+      path: '/api/measurements/:id/pipe-boots' as const,
+      input: z.object({
+        pipeBoots: z.array(pipeBootSchema),
+      }),
+      responses: {
+        200: z.custom<typeof measurements.$inferSelect>(),
+        400: errorSchemas.validation,
         401: errorSchemas.unauthorized,
         404: errorSchemas.notFound,
       },

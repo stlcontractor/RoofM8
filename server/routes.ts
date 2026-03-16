@@ -3,12 +3,13 @@ import type { Server } from "http";
 import { storage } from "./storage";
 import { api } from "@shared/routes";
 import { solarClient } from "./solar";
+import { calculateRoofingBreakdown } from "./roofingCalc";
+import { pipeBootSchema } from "@shared/schema";
 import { z } from "zod";
 import crypto from "crypto";
 
 const SESSION_TIMEOUT = 7 * 24 * 60 * 60 * 1000; // 7 days
 
-// Simple in-memory session store
 const sessions = new Map<string, { userId: number; createdAt: number }>();
 
 function createSession(userId: number): string {
@@ -45,7 +46,6 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
   
-  // Auth routes
   app.post(api.auth.login.path, async (req, res) => {
     try {
       const { username, password } = api.auth.login.input.parse(req.body);
@@ -90,7 +90,6 @@ export async function registerRoutes(
     res.json({ message: "Logged out successfully" });
   });
 
-  // Measurement routes with auth and subscription check
   app.get(api.measurements.list.path, async (req, res) => {
     const sessionId = req.cookies.session;
     const userId = sessionId ? getSessionUser(sessionId) : null;
@@ -145,7 +144,6 @@ export async function registerRoutes(
       return res.status(401).json({ message: "User not found" });
     }
 
-    // Check measurement limit
     if (user.measurementsUsed >= user.measurementsLimit) {
       return res.status(403).json({ 
         message: `Measurement limit reached. You have used ${user.measurementsUsed}/${user.measurementsLimit} measurements. Please upgrade your plan.` 
@@ -155,20 +153,22 @@ export async function registerRoutes(
     try {
       const input = api.measurements.create.input.parse(req.body);
       
-      // Call Google Solar API to get real roof measurements
       const solarData = await solarClient.getSolarMeasurement(input.address);
+
+      const roofingBreakdown = calculateRoofingBreakdown(solarData.roofGeometry);
 
       const measurementData = {
         address: input.address,
         jobId: input.jobId || null,
         totalSqFt: solarData.totalSqFt,
         pitchData: solarData.pitchData,
-        diagramUrl: solarData.diagramUrl
+        diagramUrl: solarData.diagramUrl,
+        roofGeometry: solarData.roofGeometry,
+        roofingBreakdown,
       };
 
       const newMeasurement = await storage.createMeasurement(measurementData);
       
-      // Increment measurement count
       await storage.incrementMeasurementCount(userId);
 
       res.status(201).json(newMeasurement);
@@ -183,30 +183,112 @@ export async function registerRoutes(
     }
   });
 
+  app.patch("/api/measurements/:id/pipe-boots", async (req, res) => {
+    const sessionId = req.cookies.session;
+    const userId = sessionId ? getSessionUser(sessionId) : null;
+    
+    if (!userId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+
+    const id = Number(req.params.id);
+    if (isNaN(id)) {
+      return res.status(404).json({ message: "Invalid ID format" });
+    }
+
+    try {
+      const schema = z.object({
+        pipeBoots: z.array(pipeBootSchema),
+      });
+      const { pipeBoots } = schema.parse(req.body);
+
+      const updated = await storage.updateMeasurementPipeBoots(id, pipeBoots);
+      if (!updated) {
+        return res.status(404).json({ message: "Measurement not found or has no breakdown" });
+      }
+
+      res.json(updated);
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid pipe boot data" });
+      }
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/measurements/:id/post-diary", async (req, res) => {
+    const sessionId = req.cookies.session;
+    const userId = sessionId ? getSessionUser(sessionId) : null;
+    
+    if (!userId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+
+    const id = Number(req.params.id);
+    if (isNaN(id)) {
+      return res.status(404).json({ message: "Invalid ID format" });
+    }
+
+    const measurement = await storage.getMeasurement(id);
+    if (!measurement || !measurement.jobId) {
+      return res.status(404).json({ message: "Measurement not found or no job ID" });
+    }
+
+    try {
+      const pdfBase64Schema = z.object({
+        pdfBase64: z.string().min(1),
+      });
+      const { pdfBase64 } = pdfBase64Schema.parse(req.body);
+      const pdfBuffer = Buffer.from(pdfBase64, "base64");
+
+      const { getServiceM8Client } = await import("./servicem8");
+      const client = getServiceM8Client();
+      if (!client) {
+        return res.status(503).json({ message: "ServiceM8 credentials not configured. Configure SERVICEM8_APP_ID and SERVICEM8_APP_SECRET to enable diary posting." });
+      }
+
+      const accessToken = process.env.SERVICEM8_ACCESS_TOKEN;
+      if (!accessToken) {
+        return res.status(503).json({ message: "ServiceM8 access token not configured. Complete the OAuth flow and set SERVICEM8_ACCESS_TOKEN to enable diary posting." });
+      }
+
+      const filename = `roofing-report-${measurement.address.replace(/[^a-zA-Z0-9]/g, '-')}.pdf`;
+      await client.postJobDiaryAttachment(measurement.jobId, accessToken, pdfBuffer, filename);
+      res.json({ message: "Report posted to job diary", jobId: measurement.jobId });
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({ message: "Missing pdfBase64 in request body" });
+      }
+      console.error("ServiceM8 diary posting failed:", err);
+      res.status(500).json({ message: "Failed to post report to ServiceM8 job diary" });
+    }
+  });
+
   async function seedDatabase() {
     const existingItems = await storage.getMeasurements();
     if (existingItems.length === 0) {
+      const solarData1 = await solarClient.getSolarMeasurement("123 Main St, Springfield");
+      const breakdown1 = calculateRoofingBreakdown(solarData1.roofGeometry);
       await storage.createMeasurement({
         address: "123 Main St, Springfield",
         jobId: "JOB-1001",
-        totalSqFt: 2450,
-        pitchData: [
-          { side: "North", pitch: 22 },
-          { side: "South", pitch: 22 },
-          { side: "East", pitch: 18 },
-          { side: "West", pitch: 18 }
-        ],
-        diagramUrl: "https://picsum.photos/seed/1001/800/600"
+        totalSqFt: solarData1.totalSqFt,
+        pitchData: solarData1.pitchData,
+        diagramUrl: solarData1.diagramUrl,
+        roofGeometry: solarData1.roofGeometry,
+        roofingBreakdown: breakdown1,
       });
+
+      const solarData2 = await solarClient.getSolarMeasurement("456 Elm Ave, Shelbyville");
+      const breakdown2 = calculateRoofingBreakdown(solarData2.roofGeometry);
       await storage.createMeasurement({
         address: "456 Elm Ave, Shelbyville",
         jobId: "JOB-1002",
-        totalSqFt: 3100,
-        pitchData: [
-          { side: "Front", pitch: 24 },
-          { side: "Back", pitch: 24 }
-        ],
-        diagramUrl: "https://picsum.photos/seed/1002/800/600"
+        totalSqFt: solarData2.totalSqFt,
+        pitchData: solarData2.pitchData,
+        diagramUrl: solarData2.diagramUrl,
+        roofGeometry: solarData2.roofGeometry,
+        roofingBreakdown: breakdown2,
       });
     }
   }

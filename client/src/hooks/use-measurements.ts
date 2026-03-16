@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, buildUrl, type CreateMeasurementRequest } from "@shared/routes";
 import { useToast } from "@/hooks/use-toast";
+import type { PipeBoot } from "@shared/schema";
 
 export function useMeasurements() {
   return useQuery({
@@ -68,5 +69,38 @@ export function useCreateMeasurement() {
         variant: "destructive",
       });
     }
+  });
+}
+
+export function useUpdatePipeBoots() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  return useMutation({
+    mutationFn: async ({ id, pipeBoots }: { id: number; pipeBoots: PipeBoot[] }) => {
+      const url = buildUrl(api.measurements.updatePipeBoots.path, { id });
+      const res = await fetch(url, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pipeBoots }),
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error("Failed to update pipe boots");
+      return res.json();
+    },
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: [api.measurements.get.path, variables.id] });
+      toast({
+        title: "Pipe Boots Updated",
+        description: "Custom pipe boot quantities have been saved.",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
   });
 }
