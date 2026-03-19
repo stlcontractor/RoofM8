@@ -33,6 +33,7 @@ interface SolarPanel {
 }
 
 interface SolarAPIResponse {
+  center?: { latitude: number; longitude: number };
   solarPotential: SolarPotential;
   imageryQuality: string;
   imageryDate: {
@@ -47,6 +48,7 @@ export interface MeasurementData {
   pitchData: Array<{ side: string; pitch: number }>;
   diagramUrl?: string;
   roofGeometry: RoofGeometry;
+  mapCenter?: { lat: number; lng: number };
 }
 
 const GOOGLE_SOLAR_API_BASE = "https://solar.googleapis.com/v1";
@@ -163,12 +165,20 @@ export class GoogleSolarClient {
       pitch,
     }));
 
-    const diagramUrl = `https://maps.googleapis.com/maps/api/staticmap?center=${data.solarPotential.roofSegmentStats[0]?.azimuthDegrees || 0}&zoom=19&size=400x400&style=feature:all|element:labels|visibility:off&key=${this.apiKey}`;
+    // Build satellite map URL using actual building center coordinates
+    const mapCenter = data.center
+      ? { lat: data.center.latitude, lng: data.center.longitude }
+      : null;
+
+    const diagramUrl = mapCenter
+      ? `https://maps.googleapis.com/maps/api/staticmap?center=${mapCenter.lat},${mapCenter.lng}&zoom=19&size=640x400&maptype=satellite&style=feature:all|element:labels|visibility:off&key=${this.apiKey}`
+      : undefined;
 
     return {
       totalSqFt: totalSqFt || 0,
       pitchData: pitchData.length > 0 ? pitchData : this.getDefaultPitchData(),
       diagramUrl,
+      mapCenter: mapCenter ?? undefined,
       roofGeometry: {
         segments,
         totalAreaSqFt,

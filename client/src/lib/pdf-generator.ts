@@ -1,6 +1,5 @@
 import { jsPDF } from "jspdf";
-import type { Measurement, RoofingBreakdown, CostEstimate } from "@shared/schema";
-import { TIER_LABELS, TIER_DESCRIPTIONS } from "@shared/schema";
+import type { Measurement, RoofingBreakdown } from "@shared/schema";
 
 async function fetchImageAsDataUrl(url: string): Promise<string | null> {
   try {
@@ -18,16 +17,7 @@ async function fetchImageAsDataUrl(url: string): Promise<string | null> {
   }
 }
 
-function fmt(n: number) {
-  return `$${n.toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
-async function buildPDF(
-  measurement: Measurement,
-  breakdown: RoofingBreakdown,
-  costEstimates?: CostEstimate[],
-  selectedTier?: string
-): Promise<jsPDF> {
+async function buildPDF(measurement: Measurement, breakdown: RoofingBreakdown): Promise<jsPDF> {
   const doc = new jsPDF();
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -42,74 +32,75 @@ async function buildPDF(
     }
   }
 
-  // ── Header ────────────────────────────────────────────────────────────────
+  // ── Header bar ─────────────────────────────────────────────────────────────
   doc.setFillColor(30, 64, 175);
-  doc.rect(0, 0, pageWidth, 38, "F");
+  doc.rect(0, 0, pageWidth, 42, "F");
 
-  doc.setFontSize(22);
+  doc.setFontSize(24);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(255, 255, 255);
-  doc.text("RoofM8", margin, 16);
+  doc.text("RoofM8", margin, 17);
 
   doc.setFontSize(11);
   doc.setFont("helvetica", "normal");
-  doc.text("Roof Measurement & Materials Report", margin, 26);
+  doc.text("Roof Measurement & Materials Quote", margin, 28);
 
+  const dateStr = new Date().toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric" });
   doc.setFontSize(9);
-  doc.text(`Generated: ${new Date().toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric" })}`, pageWidth - margin, 26, { align: "right" });
+  doc.text(`Generated: ${dateStr}`, pageWidth - margin, 28, { align: "right" });
 
-  y = 50;
+  y = 54;
   doc.setTextColor(0, 0, 0);
 
-  // ── Job summary ───────────────────────────────────────────────────────────
-  doc.setFontSize(11);
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(60, 60, 60);
-  doc.text(`Address:`, margin, y);
+  // ── Job info block ─────────────────────────────────────────────────────────
+  doc.setFillColor(245, 247, 255);
+  doc.roundedRect(margin, y - 5, contentWidth, measurement.jobId ? 30 : 23, 3, 3, "F");
+
+  doc.setFontSize(10);
   doc.setFont("helvetica", "bold");
-  doc.setTextColor(0, 0, 0);
-  doc.text(measurement.address, margin + 28, y);
-  y += 7;
-  if (measurement.jobId) {
+  doc.setTextColor(30, 64, 175);
+  doc.text("JOB DETAILS", margin + 4, y + 1);
+  y += 8;
+
+  const labelX = margin + 4;
+  const valueX = margin + 40;
+
+  function infoRow(label: string, value: string) {
     doc.setFont("helvetica", "normal");
-    doc.setTextColor(60, 60, 60);
-    doc.text(`Job ID:`, margin, y);
+    doc.setTextColor(100, 100, 100);
+    doc.setFontSize(9);
+    doc.text(label, labelX, y);
     doc.setFont("helvetica", "bold");
     doc.setTextColor(0, 0, 0);
-    doc.text(measurement.jobId, margin + 28, y);
+    doc.text(value, valueX, y);
     y += 7;
   }
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(60, 60, 60);
-  doc.text(`Total Area:`, margin, y);
-  doc.setFont("helvetica", "bold");
-  doc.setTextColor(0, 0, 0);
-  doc.text(`${measurement.totalSqFt.toLocaleString()} sq ft`, margin + 28, y);
-  y += 7;
 
-  const wasteLabel = breakdown.wasteFactor === 0.15 ? "Hip/Complex 15%" : "Standard 10%";
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(60, 60, 60);
-  doc.text(`Waste Factor:`, margin, y);
-  doc.setFont("helvetica", "bold");
-  doc.setTextColor(0, 0, 0);
-  doc.text(wasteLabel, margin + 28, y);
-  y += 14;
+  infoRow("Address:", measurement.address);
+  if (measurement.jobId) infoRow("Job ID:", measurement.jobId);
+  const wasteLabel = (breakdown.wasteFactor ?? 0.10) >= 0.15 ? "Hip/Complex (15%)" : "Standard (10%)";
+  infoRow("Waste Factor:", wasteLabel);
 
-  // ── Roof diagram ──────────────────────────────────────────────────────────
+  y += 8;
+
+  // ── Roof diagram ───────────────────────────────────────────────────────────
   if (measurement.diagramUrl) {
+    checkPage(80);
     doc.setFontSize(12);
     doc.setFont("helvetica", "bold");
     doc.setTextColor(30, 64, 175);
     doc.text("Roof Diagram", margin, y);
-    y += 6;
+    doc.setDrawColor(30, 64, 175);
+    doc.setLineWidth(0.5);
+    doc.line(margin, y + 2, margin + contentWidth, y + 2);
+    y += 8;
 
     const imageData = await fetchImageAsDataUrl(measurement.diagramUrl);
     if (imageData) {
       try {
         const imgW = contentWidth;
         const imgH = imgW * 0.55;
-        checkPage(imgH + 10);
+        checkPage(imgH + 8);
         doc.addImage(imageData, "JPEG", margin, y, imgW, imgH);
         y += imgH + 10;
       } catch {
@@ -118,183 +109,211 @@ async function buildPDF(
     }
   }
 
-  // ── Materials breakdown ───────────────────────────────────────────────────
-  checkPage(50);
-  doc.setFontSize(13);
+  // ── Quote summary ──────────────────────────────────────────────────────────
+  checkPage(60);
+  doc.setFontSize(12);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(30, 64, 175);
-  doc.text("Materials Breakdown", margin, y);
-  y += 8;
+  doc.text("Quote Summary", margin, y);
+  doc.setDrawColor(30, 64, 175);
+  doc.setLineWidth(0.5);
+  doc.line(margin, y + 2, margin + contentWidth, y + 2);
+  y += 10;
 
-  const matRows = [
-    ["Shingles (incl. waste)", `${breakdown.shingleSquaresWithWaste}`, "squares", `(${wasteLabel})`],
-    ["Base Shingles (no waste)", `${breakdown.shingleSquares}`, "squares", ""],
-    ["Ridge & Hip Cap", `${breakdown.ridgeHipLinFt}`, "linear ft", ""],
-    ["Drip Edge", `${breakdown.dripEdgeLinFt}`, "linear ft", ""],
-    ["Starter Shingles", `${breakdown.starterBundles}`, "bundles", `(${breakdown.starterLinFt} lin ft)`],
-    ["Step Flashing", `${breakdown.stepFlashingLinFt}`, "linear ft", ""],
+  // Summary highlight boxes (2 per row)
+  const boxW = (contentWidth - 6) / 2;
+  const summaryItems = [
+    { label: "Shingles (incl. waste)", value: `${breakdown.shingleSquaresWithWaste}`, unit: "squares" },
+    { label: "Ridge & Hip Cap", value: `${breakdown.ridgeHipLinFt}`, unit: "lin ft" },
+    { label: "Drip Edge", value: `${breakdown.dripEdgeLinFt}`, unit: "lin ft" },
+    { label: "Starter Shingles", value: `${breakdown.starterLinFt}`, unit: "lin ft" },
   ];
 
-  const colW = [65, 28, 30, 47];
+  let boxX = margin;
+  let boxRow = 0;
+  for (let i = 0; i < summaryItems.length; i++) {
+    const item = summaryItems[i];
+    if (i % 2 === 0) {
+      boxX = margin;
+      if (i > 0) y += 22;
+      boxRow++;
+    } else {
+      boxX = margin + boxW + 6;
+    }
+    doc.setFillColor(235, 241, 255);
+    doc.roundedRect(boxX, y - 3, boxW, 18, 2, 2, "F");
+    doc.setFontSize(7);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(80, 80, 120);
+    doc.text(item.label.toUpperCase(), boxX + 4, y + 3);
+    doc.setFontSize(14);
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(30, 64, 175);
+    doc.text(`${item.value}`, boxX + 4, y + 12);
+    doc.setFontSize(8);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(100, 100, 120);
+    doc.text(item.unit, boxX + 4 + doc.getTextWidth(`${item.value}`) + 2, y + 12);
+  }
+  y += 26;
+
+  // Also show bundles note
+  doc.setFontSize(8);
+  doc.setFont("helvetica", "italic");
+  doc.setTextColor(100, 100, 100);
+  doc.text(`Starter shingles: ${breakdown.starterBundles} bundle${breakdown.starterBundles !== 1 ? "s" : ""} (${breakdown.starterLinFt} lin ft @ 105 lin ft/bundle)`, margin, y);
+  y += 10;
+
+  // ── Full materials table ───────────────────────────────────────────────────
+  checkPage(70);
+  doc.setFontSize(12);
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(30, 64, 175);
+  doc.text("Full Materials List", margin, y);
+  doc.setDrawColor(30, 64, 175);
+  doc.setLineWidth(0.5);
+  doc.line(margin, y + 2, margin + contentWidth, y + 2);
+  y += 10;
+
+  const colW = [75, 30, 35, 30];
   const headers = ["Material", "Qty", "Unit", "Notes"];
 
   doc.setFontSize(9);
-  doc.setFillColor(230, 236, 255);
-  doc.rect(margin, y - 4, contentWidth, 9, "F");
+  doc.setFillColor(30, 64, 175);
+  doc.rect(margin, y - 4, contentWidth, 10, "F");
   doc.setFont("helvetica", "bold");
-  doc.setTextColor(30, 64, 175);
+  doc.setTextColor(255, 255, 255);
   let xp = margin + 3;
   headers.forEach((h, i) => { doc.text(h, xp, y + 2); xp += colW[i]; });
   y += 10;
 
+  const matRows: [string, string, string, string][] = [
+    ["Shingles (incl. waste)", `${breakdown.shingleSquaresWithWaste}`, "squares", `${wasteLabel} waste`],
+    ["Underlayment", `${breakdown.shingleSquares}`, "squares", "Base area"],
+    ["Ridge & Hip Cap", `${breakdown.ridgeHipLinFt}`, "lin ft", ""],
+    ["Drip Edge", `${breakdown.dripEdgeLinFt}`, "lin ft", "Eave perimeter"],
+    ["Starter Shingles", `${breakdown.starterLinFt}`, "lin ft", `${breakdown.starterBundles} bundles`],
+  ];
+  if (breakdown.stepFlashingLinFt > 0) {
+    matRows.push(["Step Flashing", `${breakdown.stepFlashingLinFt}`, "lin ft", "Wall intersections"]);
+  }
+
   doc.setFont("helvetica", "normal");
   doc.setTextColor(0, 0, 0);
   matRows.forEach((row, idx) => {
+    checkPage(12);
     if (idx % 2 === 0) {
-      doc.setFillColor(248, 249, 255);
-      doc.rect(margin, y - 3, contentWidth, 8, "F");
+      doc.setFillColor(245, 247, 255);
+      doc.rect(margin, y - 3, contentWidth, 9, "F");
     }
     xp = margin + 3;
-    row.forEach((cell, i) => { doc.text(cell, xp, y + 2); xp += colW[i]; });
-    y += 8;
+    row.forEach((cell, i) => { doc.setFontSize(i === 0 ? 9 : 9); doc.text(cell, xp, y + 2); xp += colW[i]; });
+    y += 9;
   });
-  y += 6;
+  y += 4;
 
-  // ── Pipe boots ────────────────────────────────────────────────────────────
-  if (breakdown.pipeBoots.length > 0) {
+  // ── Pipe boots ─────────────────────────────────────────────────────────────
+  if (breakdown.pipeBoots && breakdown.pipeBoots.length > 0) {
     checkPage(40);
-    doc.setFontSize(13);
+    doc.setFontSize(12);
     doc.setFont("helvetica", "bold");
     doc.setTextColor(30, 64, 175);
     doc.text("Pipe Boots", margin, y);
-    y += 8;
+    doc.setDrawColor(30, 64, 175);
+    doc.setLineWidth(0.5);
+    doc.line(margin, y + 2, margin + contentWidth, y + 2);
+    y += 10;
 
     doc.setFontSize(9);
-    doc.setFillColor(230, 236, 255);
-    doc.rect(margin, y - 4, contentWidth, 9, "F");
+    doc.setFillColor(30, 64, 175);
+    doc.rect(margin, y - 4, contentWidth, 10, "F");
     doc.setFont("helvetica", "bold");
-    doc.setTextColor(30, 64, 175);
+    doc.setTextColor(255, 255, 255);
     doc.text("Size", margin + 3, y + 2);
-    doc.text("Quantity", margin + 53, y + 2);
+    doc.text("Quantity", margin + 60, y + 2);
     y += 10;
 
     doc.setFont("helvetica", "normal");
     doc.setTextColor(0, 0, 0);
     breakdown.pipeBoots.forEach((boot, idx) => {
       if (idx % 2 === 0) {
-        doc.setFillColor(248, 249, 255);
-        doc.rect(margin, y - 3, contentWidth, 8, "F");
+        doc.setFillColor(245, 247, 255);
+        doc.rect(margin, y - 3, contentWidth, 9, "F");
       }
       doc.text(boot.size, margin + 3, y + 2);
-      doc.text(String(boot.quantity), margin + 53, y + 2);
-      y += 8;
+      doc.text(String(boot.quantity), margin + 60, y + 2);
+      y += 9;
     });
+
     const total = breakdown.pipeBoots.reduce((s, b) => s + b.quantity, 0);
     doc.setFont("helvetica", "bold");
-    doc.text("Total boots", margin + 3, y + 2);
-    doc.text(String(total), margin + 53, y + 2);
-    y += 12;
-  }
-
-  // ── Cost estimate (Good / Better / Best) ─────────────────────────────────
-  if (costEstimates && costEstimates.length > 0) {
-    checkPage(60);
-    doc.addPage();
-    y = margin;
-
-    doc.setFontSize(13);
-    doc.setFont("helvetica", "bold");
+    doc.setFillColor(220, 230, 255);
+    doc.rect(margin, y - 2, contentWidth, 9, "F");
     doc.setTextColor(30, 64, 175);
-    doc.text("Materials Cost Estimate", margin, y);
-    y += 6;
-    doc.setFontSize(8);
-    doc.setFont("helvetica", "italic");
-    doc.setTextColor(120, 120, 120);
-    doc.text("Estimates are for materials only. Labour, disposal, and GST not included.", margin, y);
-    y += 10;
-
-    const tierColors: Record<string, [number, number, number]> = {
-      good: [34, 197, 94],
-      better: [59, 130, 246],
-      best: [168, 85, 247],
-    };
-
-    for (const estimate of costEstimates) {
-      const isSelected = estimate.tier === selectedTier;
-      const [r, g, b] = tierColors[estimate.tier] ?? [100, 100, 100];
-
-      checkPage(50);
-
-      // Tier header
-      doc.setFillColor(r, g, b);
-      doc.rect(margin, y - 4, contentWidth, 12, "F");
-      doc.setFontSize(11);
-      doc.setFont("helvetica", "bold");
-      doc.setTextColor(255, 255, 255);
-      doc.text(`${TIER_LABELS[estimate.tier as keyof typeof TIER_LABELS] ?? estimate.tier} — ${TIER_DESCRIPTIONS[estimate.tier as keyof typeof TIER_DESCRIPTIONS] ?? ""}${isSelected ? " ★ Selected" : ""}`, margin + 4, y + 4);
-      y += 16;
-
-      // Line items
-      doc.setFontSize(8);
-      doc.setFont("helvetica", "normal");
-      doc.setTextColor(0, 0, 0);
-      estimate.lines.forEach((line, idx) => {
-        if (idx % 2 === 0) {
-          doc.setFillColor(248, 249, 255);
-          doc.rect(margin, y - 3, contentWidth, 8, "F");
-        }
-        doc.text(line.material, margin + 3, y + 2);
-        doc.text(`${line.qty} ${line.unit}`, margin + 75, y + 2);
-        doc.text(fmt(line.unitPrice), margin + 115, y + 2);
-        doc.text(fmt(line.total), margin + 145, y + 2);
-        y += 8;
-      });
-
-      // Subtotal
-      doc.setFillColor(r, g, b);
-      doc.rect(margin, y - 2, contentWidth, 9, "F");
-      doc.setFont("helvetica", "bold");
-      doc.setTextColor(255, 255, 255);
-      doc.text("Total Materials Cost (ex GST)", margin + 3, y + 4);
-      doc.text(fmt(estimate.subtotal), margin + 145, y + 4);
-      y += 14;
-    }
+    doc.text("Total", margin + 3, y + 4);
+    doc.text(String(total), margin + 60, y + 4);
+    y += 14;
   }
 
-  // ── Footer ────────────────────────────────────────────────────────────────
+  // ── Roof stats ─────────────────────────────────────────────────────────────
+  checkPage(35);
+  doc.setFontSize(12);
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(30, 64, 175);
+  doc.text("Roof Statistics", margin, y);
+  doc.setDrawColor(30, 64, 175);
+  doc.setLineWidth(0.5);
+  doc.line(margin, y + 2, margin + contentWidth, y + 2);
+  y += 10;
+
+  doc.setFontSize(9);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(0, 0, 0);
+
+  const statRows: [string, string][] = [
+    ["Total Roof Area", `${measurement.totalSqFt.toLocaleString()} sq ft (${breakdown.shingleSquares} squares)`],
+    ["Shingles Required (with waste)", `${breakdown.shingleSquaresWithWaste} squares`],
+  ];
+
+  statRows.forEach((row, idx) => {
+    if (idx % 2 === 0) {
+      doc.setFillColor(245, 247, 255);
+      doc.rect(margin, y - 3, contentWidth, 9, "F");
+    }
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(80, 80, 80);
+    doc.text(row[0], margin + 3, y + 2);
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(0, 0, 0);
+    doc.text(row[1], margin + 80, y + 2);
+    y += 9;
+  });
+  y += 6;
+
+  // ── Footer ─────────────────────────────────────────────────────────────────
   checkPage(15);
-  doc.setDrawColor(200, 200, 200);
+  doc.setDrawColor(200, 210, 240);
   doc.setLineWidth(0.4);
   doc.line(margin, y, margin + contentWidth, y);
   y += 6;
-  doc.setFontSize(7);
+  doc.setFontSize(7.5);
   doc.setFont("helvetica", "italic");
-  doc.setTextColor(150, 150, 150);
+  doc.setTextColor(140, 140, 160);
   doc.text(
-    "RoofM8 — Measurements from Google Solar API satellite data. Always verify on-site before ordering materials.",
-    margin, y
+    "RoofM8 — Satellite measurements via Google Solar API. Always verify on-site before ordering materials.",
+    margin, y, { maxWidth: contentWidth }
   );
 
   return doc;
 }
 
-export async function generatePDF(
-  measurement: Measurement,
-  breakdown: RoofingBreakdown,
-  costEstimates?: CostEstimate[],
-  selectedTier?: string
-): Promise<void> {
-  const doc = await buildPDF(measurement, breakdown, costEstimates, selectedTier);
+export async function generatePDF(measurement: Measurement, breakdown: RoofingBreakdown): Promise<void> {
+  const doc = await buildPDF(measurement, breakdown);
   const filename = `RoofM8-${(measurement.jobId ?? measurement.address).replace(/[^a-zA-Z0-9]/g, "-")}.pdf`;
   doc.save(filename);
 }
 
-export async function generatePDFBase64(
-  measurement: Measurement,
-  breakdown: RoofingBreakdown,
-  costEstimates?: CostEstimate[],
-  selectedTier?: string
-): Promise<string> {
-  const doc = await buildPDF(measurement, breakdown, costEstimates, selectedTier);
+export async function generatePDFBase64(measurement: Measurement, breakdown: RoofingBreakdown): Promise<string> {
+  const doc = await buildPDF(measurement, breakdown);
   return doc.output("datauristring").split(",")[1];
 }

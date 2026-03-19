@@ -1,17 +1,16 @@
 import { useState, useEffect, useRef } from "react";
 import {
   Loader2, CheckCircle2, XCircle, FileDown, BookOpen,
-  Home, AlertTriangle, RefreshCw, Info,
+  Home, AlertTriangle, RefreshCw, Info, MapPin, ChevronDown, ChevronUp,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { generatePDFBase64 } from "@/lib/pdf-generator";
-import type { Measurement, RoofingBreakdown, CostEstimate } from "@shared/schema";
-import { TIER_LABELS, TIER_DESCRIPTIONS } from "@shared/schema";
-import type { PricingTier } from "@shared/schema";
+import type { Measurement, RoofingBreakdown } from "@shared/schema";
 
 type Stage = "measuring" | "done" | "error";
 type WasteFactor = 0.10 | 0.15;
+
+interface PitchEntry { side: string; pitch: number }
 
 interface MeasureResponse extends Measurement {
   complexity?: {
@@ -22,52 +21,25 @@ interface MeasureResponse extends Measurement {
   cached?: boolean;
 }
 
-const TIER_COLORS: Record<PricingTier, string> = {
-  good: "border-green-400 bg-green-50 dark:bg-green-950/30",
-  better: "border-blue-400 bg-blue-50 dark:bg-blue-950/30",
-  best: "border-purple-400 bg-purple-50 dark:bg-purple-950/30",
-};
-
-const TIER_SELECTED: Record<PricingTier, string> = {
-  good: "ring-2 ring-green-500",
-  better: "ring-2 ring-blue-500",
-  best: "ring-2 ring-purple-500",
-};
-
-const TIER_BADGE: Record<PricingTier, string> = {
-  good: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300",
-  better: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300",
-  best: "bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-300",
-};
-
-function fmtCurrency(n: number) {
-  return `$${n.toLocaleString("en-AU", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
-}
-
 export default function EmbedPage() {
   const [token] = useState(() => new URLSearchParams(window.location.search).get("token") ?? "");
   const [stage, setStage] = useState<Stage>("measuring");
   const [measurement, setMeasurement] = useState<MeasureResponse | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
 
-  // User selections
   const [wasteFactor, setWasteFactor] = useState<WasteFactor>(0.10);
-  const [selectedTier, setSelectedTier] = useState<PricingTier>("better");
   const [recalculating, setRecalculating] = useState(false);
-  const [costEstimates, setCostEstimates] = useState<CostEstimate[]>([]);
 
-  // Actions
   const [posting, setPosting] = useState(false);
   const [posted, setPosted] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [remeasuring, setRemeasuring] = useState(false);
+  const [showPitch, setShowPitch] = useState(false);
 
   const didMeasure = useRef(false);
 
   function applyMeasurement(data: MeasureResponse) {
     setMeasurement(data);
-    const estimates = (data.costEstimates ?? []) as CostEstimate[];
-    setCostEstimates(estimates);
     const suggestedWaste = data.complexity?.suggestedWaste ?? 0.10;
     setWasteFactor(suggestedWaste === 0.15 ? 0.15 : 0.10);
     setStage("done");
@@ -108,19 +80,18 @@ export default function EmbedPage() {
     triggerMeasure();
   }, []);
 
-  async function handleRecalculate(newWaste: WasteFactor, newTier: PricingTier) {
+  async function handleRecalculate(newWaste: WasteFactor) {
     if (!token || !measurement) return;
     setRecalculating(true);
     try {
       const r = await fetch("/api/sm8/recalculate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, wasteFactor: newWaste, tier: newTier }),
+        body: JSON.stringify({ token, wasteFactor: newWaste }),
       });
       if (!r.ok) return;
       const updated = await r.json() as Measurement;
       setMeasurement((prev) => prev ? { ...prev, ...updated } : prev);
-      setCostEstimates((updated.costEstimates as CostEstimate[]) ?? []);
     } finally {
       setRecalculating(false);
     }
@@ -128,21 +99,17 @@ export default function EmbedPage() {
 
   function changeWaste(val: WasteFactor) {
     setWasteFactor(val);
-    handleRecalculate(val, selectedTier);
-  }
-
-  function changeTier(val: PricingTier) {
-    setSelectedTier(val);
+    handleRecalculate(val);
   }
 
   const breakdown = measurement?.roofingBreakdown as RoofingBreakdown | undefined;
-  const selectedEstimate = costEstimates.find((e) => e.tier === selectedTier);
+  const pitchData = measurement?.pitchData as PitchEntry[] | undefined;
 
   async function handleDownload() {
     if (!measurement || !breakdown) return;
     setDownloading(true);
     try {
-      const b64 = await generatePDFBase64(measurement, breakdown, costEstimates, selectedTier);
+      const b64 = await generatePDFBase64(measurement, breakdown);
       const blob = new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: "application/pdf" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -158,7 +125,7 @@ export default function EmbedPage() {
     if (!measurement || !breakdown) return;
     setPosting(true);
     try {
-      const b64 = await generatePDFBase64(measurement, breakdown, costEstimates, selectedTier);
+      const b64 = await generatePDFBase64(measurement, breakdown);
       const r = await fetch("/api/sm8/diary", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -228,17 +195,63 @@ export default function EmbedPage() {
         {/* Results */}
         {stage === "done" && measurement && breakdown && (
           <>
-            {/* Address + badge */}
-            <div className="rounded-xl border bg-card px-4 py-3 shadow-sm">
-              <div className="flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 text-green-500 shrink-0 mt-0.5" />
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold leading-tight truncate">{measurement.address}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    {measurement.totalSqFt.toLocaleString()} sq ft total area
-                    {measurement.cached && " · Previously measured"}
-                  </p>
+            {/* Address + satellite image */}
+            <div className="rounded-xl border bg-card overflow-hidden shadow-sm">
+              {/* Satellite map */}
+              {measurement.diagramUrl && (
+                <div className="relative w-full bg-muted" style={{ paddingBottom: "52%" }}>
+                  <img
+                    src={measurement.diagramUrl}
+                    alt="Satellite view of property"
+                    className="absolute inset-0 w-full h-full object-cover"
+                    onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
+                    data-testid="img-satellite"
+                  />
+                  <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/60 to-transparent px-3 py-2">
+                    <p className="text-white text-[10px] font-medium opacity-80 flex items-center gap-1">
+                      <MapPin className="w-2.5 h-2.5" />
+                      Satellite view · Confirm this is the correct property
+                    </p>
+                  </div>
                 </div>
+              )}
+
+              {/* Address row */}
+              <div className="px-3 py-2.5">
+                <div className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-green-500 shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold leading-tight truncate">{measurement.address}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {measurement.totalSqFt.toLocaleString()} sq ft total roof area
+                      {measurement.cached && " · Previously measured"}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Pitch data accordion */}
+                {pitchData && pitchData.length > 0 && (
+                  <div className="mt-2">
+                    <button
+                      className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors"
+                      onClick={() => setShowPitch(!showPitch)}
+                      data-testid="button-toggle-pitch"
+                    >
+                      {showPitch ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                      {showPitch ? "Hide" : "Show"} pitch per section ({pitchData.length} faces)
+                    </button>
+                    {showPitch && (
+                      <div className="mt-2 grid grid-cols-2 gap-1">
+                        {pitchData.map((p, i) => (
+                          <div key={i} className="bg-muted/50 rounded px-2 py-1 flex items-center justify-between">
+                            <span className="text-[10px] text-muted-foreground truncate">{p.side}</span>
+                            <span className="text-[10px] font-bold ml-1">{p.pitch}°</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -249,8 +262,7 @@ export default function EmbedPage() {
                 {measurement.complexity && (
                   <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
                     <Info className="w-3 h-3" />
-                    <span className="hidden sm:inline">{measurement.complexity.reason}</span>
-                    <span className="sm:hidden">{measurement.complexity.isComplex ? "Complex" : "Simple"} roof</span>
+                    <span>{measurement.complexity.isComplex ? "Complex roof" : "Simple roof"} detected</span>
                   </div>
                 )}
               </div>
@@ -276,76 +288,54 @@ export default function EmbedPage() {
               </div>
             </div>
 
-            {/* Materials grid */}
+            {/* Quote Summary */}
             <div className="rounded-xl border bg-card p-3 shadow-sm">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Materials</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2.5">Quote Summary</p>
               <div className="grid grid-cols-2 gap-1.5">
-                <Metric label="Shingle Squares" value={`${breakdown.shingleSquaresWithWaste} sq`} />
-                <Metric label="Underlayment" value={`${breakdown.shingleSquares} sq`} />
-                <Metric label="Ridge / Hip Cap" value={`${breakdown.ridgeHipLinFt} lin ft`} />
-                <Metric label="Drip Edge" value={`${breakdown.dripEdgeLinFt} lin ft`} />
-                <Metric label="Starter Shingles" value={`${breakdown.starterBundles} bdls`} />
-                <Metric label="Step Flashing" value={`${breakdown.stepFlashingLinFt} lin ft`} />
+                <QuoteMetric
+                  label="Shingles (incl. waste)"
+                  value={breakdown.shingleSquaresWithWaste}
+                  unit="sq"
+                  highlight
+                />
+                <QuoteMetric
+                  label="Ridge & Hip Cap"
+                  value={breakdown.ridgeHipLinFt}
+                  unit="lin ft"
+                />
+                <QuoteMetric
+                  label="Drip Edge"
+                  value={breakdown.dripEdgeLinFt}
+                  unit="lin ft"
+                />
+                <QuoteMetric
+                  label="Starter Shingles"
+                  value={breakdown.starterLinFt}
+                  unit="lin ft"
+                  sub={`${breakdown.starterBundles} bundles`}
+                />
+                <QuoteMetric
+                  label="Underlayment"
+                  value={breakdown.shingleSquares}
+                  unit="sq"
+                />
+                {breakdown.stepFlashingLinFt > 0 && (
+                  <QuoteMetric
+                    label="Step Flashing"
+                    value={breakdown.stepFlashingLinFt}
+                    unit="lin ft"
+                  />
+                )}
               </div>
+
               {Array.isArray(breakdown.pipeBoots) && breakdown.pipeBoots.length > 0 && (
-                <div className="mt-1.5 pt-1.5 border-t">
-                  <p className="text-[10px] text-muted-foreground">
-                    Pipe boots: {breakdown.pipeBoots.map((b) => `${b.quantity}×${b.size}`).join(", ")}
+                <div className="mt-2 pt-2 border-t">
+                  <p className="text-[10px] font-medium text-muted-foreground">
+                    Pipe Boots: {breakdown.pipeBoots.map((b) => `${b.quantity}× ${b.size}`).join(", ")}
                   </p>
                 </div>
               )}
             </div>
-
-            {/* Tier selector + cost */}
-            {costEstimates.length > 0 && (
-              <div className="rounded-xl border bg-card p-3 shadow-sm space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Pricing Tier</p>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(["good", "better", "best"] as PricingTier[]).map((tier) => {
-                    const estimate = costEstimates.find((e) => e.tier === tier);
-                    const isSelected = selectedTier === tier;
-                    return (
-                      <button
-                        key={tier}
-                        onClick={() => changeTier(tier)}
-                        data-testid={`button-tier-${tier}`}
-                        className={`rounded-lg border p-2 text-center transition-all ${TIER_COLORS[tier]} ${isSelected ? TIER_SELECTED[tier] : "hover:opacity-80"}`}
-                      >
-                        <p className="text-xs font-bold">{TIER_LABELS[tier]}</p>
-                        {estimate && (
-                          <p className="text-sm font-semibold mt-0.5">{fmtCurrency(estimate.subtotal)}</p>
-                        )}
-                        <p className="text-[9px] text-muted-foreground mt-0.5 leading-tight">{TIER_DESCRIPTIONS[tier]}</p>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Selected tier line items */}
-                {selectedEstimate && (
-                  <div className="rounded-lg bg-muted/40 p-2 space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                        {TIER_LABELS[selectedTier]} — Line Items
-                      </span>
-                      <Badge className={`text-[9px] py-0 px-1.5 ${TIER_BADGE[selectedTier]}`}>
-                        {fmtCurrency(selectedEstimate.subtotal)} ex GST
-                      </Badge>
-                    </div>
-                    {selectedEstimate.lines.map((line) => (
-                      <div key={line.material} className="flex items-center justify-between text-[10px]">
-                        <span className="text-muted-foreground">{line.material}</span>
-                        <span className="font-medium tabular-nums">{fmtCurrency(line.total)}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <p className="text-[9px] text-muted-foreground">
-                  Materials only · Labour, disposal &amp; GST excluded
-                </p>
-              </div>
-            )}
 
             {/* Actions */}
             <div className="flex flex-col gap-2">
@@ -357,13 +347,13 @@ export default function EmbedPage() {
                 data-testid="button-download-pdf"
               >
                 {downloading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <FileDown className="w-4 h-4 mr-2" />}
-                {downloading ? "Generating…" : "Download PDF Report"}
+                {downloading ? "Generating…" : "Download Quote PDF"}
               </Button>
 
               {posted ? (
                 <div className="flex items-center justify-center gap-2 rounded-lg border border-green-300 bg-green-50 dark:bg-green-950/30 px-4 py-2.5 text-sm text-green-700 dark:text-green-400">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  PDF posted to job diary
+                  Quote PDF posted to job diary
                 </div>
               ) : (
                 <Button
@@ -373,7 +363,7 @@ export default function EmbedPage() {
                   data-testid="button-post-diary"
                 >
                   {posting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <BookOpen className="w-4 h-4 mr-2" />}
-                  {posting ? "Posting…" : "Post PDF to Job Diary"}
+                  {posting ? "Posting…" : "Post to Job Diary"}
                 </Button>
               )}
             </div>
@@ -381,7 +371,7 @@ export default function EmbedPage() {
             {/* Disclaimer */}
             <div className="flex items-start gap-1.5 text-[10px] text-muted-foreground pb-2">
               <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" />
-              <span>Satellite estimates only. Verify on-site before ordering.</span>
+              <span>Satellite estimates only. Verify on-site before ordering materials.</span>
             </div>
           </>
         )}
@@ -390,11 +380,22 @@ export default function EmbedPage() {
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
+function QuoteMetric({
+  label, value, unit, sub, highlight,
+}: {
+  label: string;
+  value: number;
+  unit: string;
+  sub?: string;
+  highlight?: boolean;
+}) {
   return (
-    <div className="rounded-md bg-muted/40 px-2.5 py-1.5">
+    <div className={`rounded-md px-2.5 py-2 ${highlight ? "bg-primary/8 border border-primary/20" : "bg-muted/40"}`}>
       <p className="text-[9px] uppercase tracking-wide text-muted-foreground font-medium">{label}</p>
-      <p className="text-xs font-semibold mt-0.5">{value}</p>
+      <p className={`text-sm font-bold mt-0.5 tabular-nums ${highlight ? "text-primary" : ""}`}>
+        {value} <span className="text-xs font-normal text-muted-foreground">{unit}</span>
+      </p>
+      {sub && <p className="text-[9px] text-muted-foreground">{sub}</p>}
     </div>
   );
 }

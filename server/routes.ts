@@ -4,9 +4,8 @@ import express from "express";
 import { storage } from "./storage";
 import { api } from "@shared/routes";
 import { solarClient } from "./solar";
-import { calculateRoofingBreakdown, calculateAllTierCosts, detectRoofComplexity } from "./roofingCalc";
-import { pipeBootSchema, BASELINE_PRICES, MATERIAL_KEYS } from "@shared/schema";
-import type { PricingTier } from "@shared/schema";
+import { calculateRoofingBreakdown, detectRoofComplexity } from "./roofingCalc";
+import { pipeBootSchema } from "@shared/schema";
 import { z } from "zod";
 import crypto from "crypto";
 
@@ -364,92 +363,6 @@ export async function registerRoutes(
 
   seedDatabase().catch(console.error);
 
-  // ── Material Price Seeding + Quarterly Refresh ───────────────────────────
-  const QUARTERLY_DAYS = 90;
-  const QUARTERLY_INFLATION = 0.03;
-
-  async function ensurePricesSeeded() {
-    const existing = await storage.getMaterialPrices();
-    if (existing.length === 0) {
-      const rows: Array<{ tier: string; material: string; pricePerUnit: number }> = [];
-      for (const [tier, mats] of Object.entries(BASELINE_PRICES)) {
-        for (const [mat, price] of Object.entries(mats)) {
-          rows.push({ tier, material: mat, pricePerUnit: price as number });
-        }
-      }
-      await storage.bulkUpsertPrices(rows);
-      console.log("[prices] Seeded 2025 baseline material prices");
-      return;
-    }
-    const lastUpdated = await storage.getPricesLastUpdated();
-    if (!lastUpdated) return;
-    const daysSince = (Date.now() - lastUpdated.getTime()) / 86_400_000;
-    if (daysSince >= QUARTERLY_DAYS) {
-      const rows = existing.map((p) => ({
-        tier: p.tier,
-        material: p.material,
-        pricePerUnit: Math.round(p.pricePerUnit * (1 + QUARTERLY_INFLATION) * 100) / 100,
-      }));
-      await storage.bulkUpsertPrices(rows);
-      console.log(`[prices] Quarterly refresh: +${QUARTERLY_INFLATION * 100}% inflation applied`);
-    }
-  }
-
-  ensurePricesSeeded().catch(console.error);
-
-  // ── Material Prices API ──────────────────────────────────────────────────
-  app.get("/api/prices", async (_req, res) => {
-    const rows = await storage.getMaterialPrices();
-    const lastUpdated = await storage.getPricesLastUpdated();
-    const grouped: Record<string, Record<string, number>> = {};
-    for (const row of rows) {
-      if (!grouped[row.tier]) grouped[row.tier] = {};
-      grouped[row.tier][row.material] = row.pricePerUnit;
-    }
-    res.json({ prices: grouped, lastUpdated });
-  });
-
-  app.put("/api/prices", async (req, res) => {
-    const sessionId = req.cookies.session;
-    const userId = sessionId ? getSessionUser(sessionId) : null;
-    if (!userId) return res.status(401).json({ message: "Unauthorized" });
-    const user = await storage.getUserById(userId);
-    if (!user || !user.isAdmin) return res.status(403).json({ message: "Admin access required" });
-
-    const schema = z.record(z.string(), z.record(z.string(), z.number().min(0)));
-    try {
-      const updates = schema.parse(req.body);
-      const rows: Array<{ tier: string; material: string; pricePerUnit: number }> = [];
-      for (const [tier, mats] of Object.entries(updates)) {
-        for (const [mat, price] of Object.entries(mats)) {
-          rows.push({ tier, material: mat, pricePerUnit: price });
-        }
-      }
-      await storage.bulkUpsertPrices(rows);
-      res.json({ ok: true });
-    } catch {
-      res.status(400).json({ message: "Invalid price data" });
-    }
-  });
-
-  app.post("/api/admin/prices/refresh", async (req, res) => {
-    const sessionId = req.cookies.session;
-    const userId = sessionId ? getSessionUser(sessionId) : null;
-    if (!userId) return res.status(401).json({ message: "Unauthorized" });
-    const user = await storage.getUserById(userId);
-    if (!user || !user.isAdmin) return res.status(403).json({ message: "Admin access required" });
-
-    const existing = await storage.getMaterialPrices();
-    if (existing.length === 0) return res.status(400).json({ message: "No prices to refresh" });
-    const rows = existing.map((p) => ({
-      tier: p.tier,
-      material: p.material,
-      pricePerUnit: Math.round(p.pricePerUnit * (1 + QUARTERLY_INFLATION) * 100) / 100,
-    }));
-    await storage.bulkUpsertPrices(rows);
-    res.json({ ok: true, message: `Prices updated with ${QUARTERLY_INFLATION * 100}% inflation adjustment` });
-  });
-
   // ── User Management API (Admin) ──────────────────────────────────────────
   app.get("/api/admin/users", async (req, res) => {
     const sessionId = req.cookies.session;
@@ -666,8 +579,6 @@ export async function registerRoutes(
       const solarData = await solarClient.getSolarMeasurement(session.address);
       const complexity = detectRoofComplexity(solarData.roofGeometry);
       const roofingBreakdown = calculateRoofingBreakdown(solarData.roofGeometry, complexity.suggestedWaste);
-      const priceRows = await storage.getMaterialPrices();
-      const costEstimates = calculateAllTierCosts(roofingBreakdown, priceRows);
 
       const measurement = await storage.createMeasurement({
         address: session.address,
@@ -678,7 +589,6 @@ export async function registerRoutes(
         roofGeometry: solarData.roofGeometry,
         roofingBreakdown,
         wasteFactor: complexity.suggestedWaste,
-        costEstimates,
       });
 
       session.measurementId = measurement.id;
@@ -690,16 +600,14 @@ export async function registerRoutes(
     }
   });
 
-  // ── ServiceM8 Addon: Recalculate with tier/waste ──────────────────────────
-  // Called when user changes waste factor or tier in the embed panel.
+  // ── ServiceM8 Addon: Recalculate with new waste factor ───────────────────
   app.post("/api/sm8/recalculate", async (req, res) => {
     const schema = z.object({
       token: z.string(),
       wasteFactor: z.number().min(0.05).max(0.30),
-      tier: z.enum(["good", "better", "best"]),
     });
     try {
-      const { token, wasteFactor, tier } = schema.parse(req.body);
+      const { token, wasteFactor } = schema.parse(req.body);
       const session = getAddonSession(token);
       if (!session || !session.measurementId) {
         return res.status(401).json({ message: "Session expired" });
@@ -712,14 +620,10 @@ export async function registerRoutes(
       const { recalculateWithWaste } = await import("./roofingCalc");
       const existingBreakdown = measurement.roofingBreakdown as import("@shared/schema").RoofingBreakdown;
       const newBreakdown = recalculateWithWaste(existingBreakdown, wasteFactor);
-      const priceRows = await storage.getMaterialPrices();
-      const costEstimates = calculateAllTierCosts(newBreakdown, priceRows);
 
       const updated = await storage.updateMeasurement(session.measurementId, {
         roofingBreakdown: newBreakdown,
         wasteFactor,
-        pricingTier: tier,
-        costEstimates,
       });
 
       res.json(updated);

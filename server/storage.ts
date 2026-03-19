@@ -2,13 +2,11 @@ import { db } from "./db";
 import {
   measurements,
   users,
-  materialPrices,
   type Measurement,
   type User,
-  type MaterialPrice,
   type RoofingBreakdown,
 } from "@shared/schema";
-import { eq, and } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 export interface IStorage {
   // Measurements
@@ -27,12 +25,6 @@ export interface IStorage {
   updateUser(id: number, updates: Partial<typeof users.$inferInsert>): Promise<User | undefined>;
   deleteUser(id: number): Promise<void>;
   incrementMeasurementCount(userId: number): Promise<User>;
-
-  // Material prices
-  getMaterialPrices(): Promise<MaterialPrice[]>;
-  upsertMaterialPrice(tier: string, material: string, pricePerUnit: number): Promise<void>;
-  bulkUpsertPrices(rows: Array<{ tier: string; material: string; pricePerUnit: number }>): Promise<void>;
-  getPricesLastUpdated(): Promise<Date | null>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -111,40 +103,6 @@ export class DatabaseStorage implements IStorage {
       .where(eq(users.id, userId))
       .returning();
     return u;
-  }
-
-  // ── Material Prices ──────────────────────────────────────────────────────
-  async getMaterialPrices(): Promise<MaterialPrice[]> {
-    return await db.select().from(materialPrices).orderBy(materialPrices.tier, materialPrices.material);
-  }
-
-  async upsertMaterialPrice(tier: string, material: string, pricePerUnit: number): Promise<void> {
-    const [existing] = await db
-      .select()
-      .from(materialPrices)
-      .where(and(eq(materialPrices.tier, tier), eq(materialPrices.material, material)));
-
-    if (existing) {
-      await db
-        .update(materialPrices)
-        .set({ pricePerUnit, updatedAt: new Date() })
-        .where(eq(materialPrices.id, existing.id));
-    } else {
-      await db.insert(materialPrices).values({ tier, material, pricePerUnit });
-    }
-  }
-
-  async bulkUpsertPrices(rows: Array<{ tier: string; material: string; pricePerUnit: number }>): Promise<void> {
-    for (const row of rows) {
-      await this.upsertMaterialPrice(row.tier, row.material, row.pricePerUnit);
-    }
-  }
-
-  async getPricesLastUpdated(): Promise<Date | null> {
-    const rows = await db.select().from(materialPrices).orderBy(materialPrices.updatedAt);
-    if (rows.length === 0) return null;
-    const dates = rows.map((r) => r.updatedAt?.getTime() ?? 0);
-    return new Date(Math.max(...dates));
   }
 }
 

@@ -10,21 +10,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
 import {
-  ShieldCheck, DollarSign, Users, RefreshCw, Loader2,
-  Plus, Trash2, Save, UserPlus, KeyRound,
+  ShieldCheck, Users, Loader2, Plus, Trash2, Save, UserPlus, KeyRound,
 } from "lucide-react";
-import { MATERIAL_KEYS, MATERIAL_LABELS, MATERIAL_UNITS, TIER_LABELS, TIER_DESCRIPTIONS } from "@shared/schema";
-import type { PricingTier, MaterialKey } from "@shared/schema";
 import type { User } from "@shared/schema";
 import { useAuth } from "@/hooks/use-auth";
-
-const TIERS: PricingTier[] = ["good", "better", "best"];
-
-const TIER_COLORS: Record<PricingTier, string> = {
-  good: "bg-green-100 text-green-800 border-green-300",
-  better: "bg-blue-100 text-blue-800 border-blue-300",
-  best: "bg-purple-100 text-purple-800 border-purple-300",
-};
 
 export default function Settings() {
   const { user } = useAuth();
@@ -39,12 +28,9 @@ export default function Settings() {
         </div>
 
         <Tabs defaultValue="integration">
-          <TabsList className="grid w-full grid-cols-3">
+          <TabsList className={`grid w-full ${isAdmin ? "grid-cols-2" : "grid-cols-1"}`}>
             <TabsTrigger value="integration" className="gap-1.5">
               <ShieldCheck className="w-4 h-4" /> Integration
-            </TabsTrigger>
-            <TabsTrigger value="prices" className="gap-1.5">
-              <DollarSign className="w-4 h-4" /> Material Prices
             </TabsTrigger>
             {isAdmin && (
               <TabsTrigger value="users" className="gap-1.5">
@@ -62,7 +48,7 @@ export default function Settings() {
                   ServiceM8 Integration
                 </CardTitle>
                 <CardDescription>
-                  Your addon manifest is live. Use the URL below to register in the ServiceM8 developer portal.
+                  Your addon manifest is live. Register these URLs in the ServiceM8 developer portal.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -73,11 +59,13 @@ export default function Settings() {
                       value={`${window.location.origin}/manifest.json`}
                       readOnly
                       className="bg-muted/50 font-mono text-xs"
+                      data-testid="input-manifest-url"
                     />
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={() => navigator.clipboard.writeText(`${window.location.origin}/manifest.json`)}
+                      data-testid="button-copy-manifest"
                     >
                       Copy
                     </Button>
@@ -85,11 +73,22 @@ export default function Settings() {
                 </div>
                 <div className="space-y-1.5">
                   <Label>Event Callback URL</Label>
-                  <Input
-                    value={`${window.location.origin}/api/sm8/event`}
-                    readOnly
-                    className="bg-muted/50 font-mono text-xs"
-                  />
+                  <div className="flex gap-2">
+                    <Input
+                      value={`${window.location.origin}/api/sm8/event`}
+                      readOnly
+                      className="bg-muted/50 font-mono text-xs"
+                      data-testid="input-callback-url"
+                    />
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => navigator.clipboard.writeText(`${window.location.origin}/api/sm8/event`)}
+                      data-testid="button-copy-callback"
+                    >
+                      Copy
+                    </Button>
+                  </div>
                 </div>
               </CardContent>
             </Card>
@@ -102,20 +101,15 @@ export default function Settings() {
                 </CardTitle>
                 <CardDescription>
                   Set via the <code className="text-xs bg-muted px-1 rounded">GOOGLE_API_KEY</code> environment secret.
-                  The API key is never exposed in the frontend.
+                  The API key is never exposed to the browser.
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="rounded-lg bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
-                  API key is configured via Replit Secrets. Contact your administrator to update it.
+                  Configure <code className="text-xs bg-muted px-1 rounded">GOOGLE_API_KEY</code> via Replit Secrets to enable live satellite measurements.
                 </div>
               </CardContent>
             </Card>
-          </TabsContent>
-
-          {/* Material prices tab */}
-          <TabsContent value="prices" className="mt-4">
-            <PricesTab isAdmin={!!isAdmin} />
           </TabsContent>
 
           {/* Users tab (admin only) */}
@@ -127,180 +121,6 @@ export default function Settings() {
         </Tabs>
       </div>
     </Layout>
-  );
-}
-
-// ── Prices Tab ───────────────────────────────────────────────────────────────
-function PricesTab({ isAdmin }: { isAdmin: boolean }) {
-  const { toast } = useToast();
-  const [editMode, setEditMode] = useState(false);
-  const [localPrices, setLocalPrices] = useState<Record<string, Record<string, number>>>({});
-
-  const { data, isLoading } = useQuery<{
-    prices: Record<PricingTier, Record<MaterialKey, number>>;
-    lastUpdated: string | null;
-  }>({
-    queryKey: ["/api/prices"],
-  });
-
-  const saveMutation = useMutation({
-    mutationFn: async (prices: typeof localPrices) => {
-      const r = await fetch("/api/prices", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(prices),
-      });
-      if (!r.ok) throw new Error("Failed to save");
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/prices"] });
-      setEditMode(false);
-      toast({ title: "Prices saved" });
-    },
-    onError: () => toast({ title: "Failed to save prices", variant: "destructive" }),
-  });
-
-  const refreshMutation = useMutation({
-    mutationFn: async () => {
-      const r = await fetch("/api/admin/prices/refresh", { method: "POST" });
-      if (!r.ok) throw new Error("Failed");
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/prices"] });
-      toast({ title: "Prices refreshed with quarterly adjustment" });
-    },
-    onError: () => toast({ title: "Refresh failed", variant: "destructive" }),
-  });
-
-  function startEdit() {
-    setLocalPrices(data?.prices ? JSON.parse(JSON.stringify(data.prices)) : {});
-    setEditMode(true);
-  }
-
-  function updatePrice(tier: PricingTier, mat: MaterialKey, val: string) {
-    const num = parseFloat(val);
-    if (isNaN(num)) return;
-    setLocalPrices((prev) => ({
-      ...prev,
-      [tier]: { ...(prev[tier] ?? {}), [mat]: num },
-    }));
-  }
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center py-12">
-        <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
-
-  const prices = data?.prices;
-  const lastUpdated = data?.lastUpdated ? new Date(data.lastUpdated) : null;
-
-  return (
-    <div className="space-y-4">
-      {/* Header */}
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-start justify-between">
-            <div>
-              <CardTitle className="flex items-center gap-2">
-                <DollarSign className="w-5 h-5 text-primary" />
-                Good / Better / Best Prices
-              </CardTitle>
-              <CardDescription className="mt-1">
-                {lastUpdated
-                  ? `Last updated: ${lastUpdated.toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric" })} · Auto-refresh quarterly`
-                  : "Prices auto-refresh quarterly with a 3% inflation adjustment."}
-              </CardDescription>
-            </div>
-            {isAdmin && (
-              <div className="flex gap-2">
-                {!editMode ? (
-                  <>
-                    <Button variant="outline" size="sm" onClick={startEdit}>
-                      Edit Prices
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => refreshMutation.mutate()}
-                      disabled={refreshMutation.isPending}
-                    >
-                      {refreshMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3 mr-1" />}
-                      Refresh
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <Button variant="outline" size="sm" onClick={() => setEditMode(false)}>
-                      Cancel
-                    </Button>
-                    <Button
-                      size="sm"
-                      onClick={() => saveMutation.mutate(localPrices)}
-                      disabled={saveMutation.isPending}
-                    >
-                      {saveMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Save className="w-3 h-3 mr-1" />}
-                      Save
-                    </Button>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-        </CardHeader>
-      </Card>
-
-      {/* Price table */}
-      <div className="grid gap-4">
-        {TIERS.map((tier) => (
-          <Card key={tier}>
-            <CardHeader className="pb-2">
-              <div className="flex items-center gap-2">
-                <Badge className={`text-xs border ${TIER_COLORS[tier]}`}>{TIER_LABELS[tier]}</Badge>
-                <span className="text-xs text-muted-foreground">{TIER_DESCRIPTIONS[tier]}</span>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="divide-y">
-                {MATERIAL_KEYS.map((mat) => {
-                  const currentVal = editMode
-                    ? localPrices[tier]?.[mat] ?? prices?.[tier]?.[mat] ?? 0
-                    : prices?.[tier]?.[mat] ?? 0;
-                  return (
-                    <div key={mat} className="flex items-center justify-between py-2">
-                      <div>
-                        <p className="text-sm font-medium">{MATERIAL_LABELS[mat]}</p>
-                        <p className="text-xs text-muted-foreground">{MATERIAL_UNITS[mat]}</p>
-                      </div>
-                      {editMode && isAdmin ? (
-                        <div className="flex items-center gap-1">
-                          <span className="text-sm text-muted-foreground">$</span>
-                          <Input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            value={currentVal}
-                            onChange={(e) => updatePrice(tier, mat, e.target.value)}
-                            className="w-24 h-8 text-sm text-right"
-                            data-testid={`input-price-${tier}-${mat}`}
-                          />
-                        </div>
-                      ) : (
-                        <span className="text-sm font-semibold tabular-nums">
-                          ${currentVal.toFixed(2)}
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-    </div>
   );
 }
 
@@ -416,7 +236,7 @@ function UsersTab() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>Monthly limit</Label>
+                <Label>Measurement limit</Label>
                 <Input
                   type="number"
                   value={newLimit}
@@ -499,7 +319,7 @@ function UserRow({
           )}
         </div>
         <p className="text-xs text-muted-foreground">
-          {user.measurementsUsed ?? 0} / {user.measurementsLimit ?? 10} measurements
+          {user.measurementsUsed ?? 0} / {user.measurementsLimit ?? 10} measurements used
         </p>
       </div>
       <div className="flex items-center gap-2 shrink-0">
