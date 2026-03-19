@@ -8,6 +8,13 @@
       "when": 1773622148117,
       "tag": "0000_worried_squadron_supreme",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1742348400000,
+      "tag": "0001_seed_demo_user",
+      "breakpoints": true
     }
   ]
 }
