@@ -33,6 +33,49 @@ function verifyServiceM8JWT(
   }
 }
 
+// ── Addon Sessions (ServiceM8 embed tokens) ────────────────────────────────
+// Short-lived tokens created from verified ServiceM8 JWT events.
+// Stored in-memory; auto-expire after 1 hour.
+const ADDON_SESSION_TIMEOUT = 60 * 60 * 1000; // 1 hour
+
+interface AddonSession {
+  jobId: string;
+  address: string;
+  sm8AccessToken: string;
+  accountUUID: string;
+  measurementId?: number; // set once measurement is complete
+  expiresAt: number;
+}
+const addonSessions = new Map<string, AddonSession>();
+
+function createAddonSession(
+  jobId: string,
+  address: string,
+  sm8AccessToken: string,
+  accountUUID: string,
+): string {
+  const token = crypto.randomBytes(24).toString("hex");
+  addonSessions.set(token, {
+    jobId,
+    address,
+    sm8AccessToken,
+    accountUUID,
+    expiresAt: Date.now() + ADDON_SESSION_TIMEOUT,
+  });
+  return token;
+}
+
+function getAddonSession(token: string): AddonSession | null {
+  const session = addonSessions.get(token);
+  if (!session) return null;
+  if (Date.now() > session.expiresAt) {
+    addonSessions.delete(token);
+    return null;
+  }
+  return session;
+}
+
+// ── Auth Sessions ──────────────────────────────────────────────────────────
 const SESSION_TIMEOUT = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 const sessions = new Map<string, { userId: number; createdAt: number }>();
@@ -383,13 +426,130 @@ export async function registerRoutes(
 
       const jobId = payload?.eventArgs?.jobId ?? "";
       const address = payload?.eventArgs?.jobAddress ?? "";
+      const sm8AccessToken = payload?.auth?.accessToken ?? "";
+      const accountUUID = payload?.auth?.accountUUID ?? "";
       const base = `${req.protocol}://${req.get("host")}`;
 
-      const embedUrl = `${base}/embed?jobId=${encodeURIComponent(jobId)}&address=${encodeURIComponent(address)}`;
+      const addonToken = createAddonSession(jobId, address, sm8AccessToken, accountUUID);
+      const embedUrl = `${base}/embed?token=${addonToken}`;
       res.json({ url: embedUrl });
     } catch (err) {
       console.error("ServiceM8 event handler error:", err);
       res.status(500).json({ message: "Event handling failed" });
+    }
+  });
+
+  // ── ServiceM8 Addon: Get session info ────────────────────────────────────
+  app.get("/api/sm8/session/:token", (req, res) => {
+    const session = getAddonSession(req.params.token);
+    if (!session) {
+      return res.status(401).json({ message: "Session expired or invalid" });
+    }
+    res.json({
+      jobId: session.jobId,
+      address: session.address,
+      measurementId: session.measurementId ?? null,
+    });
+  });
+
+  // ── ServiceM8 Addon: Run measurement ────────────────────────────────────
+  // Called by the embed page on load. Runs the Google Solar measurement for
+  // the job address and returns the full result. Idempotent: returns existing
+  // result if the same jobId was already measured.
+  app.post("/api/sm8/measure", async (req, res) => {
+    const { token } = z.object({ token: z.string() }).parse(req.body);
+    const session = getAddonSession(token);
+    if (!session) {
+      return res.status(401).json({ message: "Session expired. Please close this window and try again." });
+    }
+
+    // Return cached result if already measured in this session
+    if (session.measurementId) {
+      const existing = await storage.getMeasurement(session.measurementId);
+      if (existing) return res.json(existing);
+    }
+
+    if (!session.address) {
+      return res.status(400).json({ message: "No address on this job. Add a job address in ServiceM8 first." });
+    }
+
+    try {
+      const solarData = await solarClient.getSolarMeasurement(session.address);
+      const roofingBreakdown = calculateRoofingBreakdown(solarData.roofGeometry);
+
+      const measurement = await storage.createMeasurement({
+        address: session.address,
+        jobId: session.jobId || null,
+        totalSqFt: solarData.totalSqFt,
+        pitchData: solarData.pitchData,
+        diagramUrl: solarData.diagramUrl,
+        roofGeometry: solarData.roofGeometry,
+        roofingBreakdown,
+      });
+
+      // Cache measurement ID in the addon session
+      session.measurementId = measurement.id;
+
+      res.json(measurement);
+    } catch (err) {
+      console.error("Addon measure error:", err);
+      const msg = err instanceof Error ? err.message : "Measurement failed";
+      res.status(500).json({ message: msg });
+    }
+  });
+
+  // ── ServiceM8 Addon: Post PDF to job diary ───────────────────────────────
+  app.post("/api/sm8/diary", async (req, res) => {
+    const schema = z.object({ token: z.string(), pdfBase64: z.string().min(1) });
+    const { token, pdfBase64 } = schema.parse(req.body);
+
+    const session = getAddonSession(token);
+    if (!session) {
+      return res.status(401).json({ message: "Session expired. Please close this window and try again." });
+    }
+    if (!session.jobId) {
+      return res.status(400).json({ message: "No job ID in session" });
+    }
+    if (!session.sm8AccessToken) {
+      return res.status(503).json({ message: "No ServiceM8 access token available" });
+    }
+
+    try {
+      const pdfBuffer = Buffer.from(pdfBase64, "base64");
+      const filename = `RoofM8-${session.jobId}-${Date.now()}.pdf`;
+      const boundary = `----FormBoundary${Date.now()}`;
+      const fields = [
+        { name: "related_object", value: "job" },
+        { name: "related_object_uuid", value: session.jobId },
+        { name: "active", value: "1" },
+        { name: "file_type", value: ".pdf" },
+      ];
+      const parts: Buffer[] = [];
+      for (const f of fields) {
+        parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${f.name}"\r\n\r\n${f.value}\r\n`));
+      }
+      parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: application/pdf\r\n\r\n`));
+      parts.push(pdfBuffer);
+      parts.push(Buffer.from(`\r\n--${boundary}--\r\n`));
+      const body = Buffer.concat(parts);
+
+      const sm8Res = await fetch("https://api.servicem8.com/api_1.0/attachments.json", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${session.sm8AccessToken}`,
+          "Content-Type": `multipart/form-data; boundary=${boundary}`,
+        },
+        body,
+      });
+      if (!sm8Res.ok) {
+        const text = await sm8Res.text();
+        throw new Error(`ServiceM8 returned ${sm8Res.status}: ${text.slice(0, 200)}`);
+      }
+      res.json({ ok: true });
+    } catch (err) {
+      console.error("Addon diary post error:", err);
+      const msg = err instanceof Error ? err.message : "Failed to post to diary";
+      res.status(500).json({ message: msg });
     }
   });
 

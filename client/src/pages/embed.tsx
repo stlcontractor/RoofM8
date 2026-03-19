@@ -1,154 +1,219 @@
-import { useLocation } from "wouter";
-import { useQuery, useMutation } from "@tanstack/react-query";
-import { Hexagon, Ruler, AlertCircle, CheckCircle, ExternalLink } from "lucide-react";
+import { useState, useEffect, useRef } from "react";
+import { Loader2, CheckCircle2, XCircle, FileDown, BookOpen, Home, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { useAuth } from "@/hooks/use-auth";
-import { queryClient, apiRequest } from "@/lib/queryClient";
-import type { Measurement } from "@shared/schema";
+import { generatePDFBase64 } from "@/lib/pdf-generator";
+import type { Measurement, RoofingBreakdown } from "@shared/schema";
 
-function getQueryParam(search: string, key: string): string {
-  const params = new URLSearchParams(search);
-  return params.get(key) ?? "";
-}
+type Stage = "measuring" | "done" | "error";
 
 export default function EmbedPage() {
-  const [location] = useLocation();
-  const search = window.location.search;
-  const jobId = getQueryParam(search, "jobId");
-  const address = getQueryParam(search, "address");
-  const { user, isLoading: authLoading } = useAuth();
+  const [token] = useState(() => new URLSearchParams(window.location.search).get("token") ?? "");
+  const [stage, setStage] = useState<Stage>("measuring");
+  const [measurement, setMeasurement] = useState<Measurement | null>(null);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [posting, setPosting] = useState(false);
+  const [posted, setPosted] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const didMeasure = useRef(false);
 
-  const { data: measurements, isLoading: measurementsLoading } = useQuery<Measurement[]>({
-    queryKey: ["/api/measurements"],
-    enabled: !!user,
-  });
+  useEffect(() => {
+    if (!token) {
+      setErrorMsg("No session token. Please close this window and click Measure Roof again.");
+      setStage("error");
+      return;
+    }
+    if (didMeasure.current) return;
+    didMeasure.current = true;
 
-  const existing = measurements?.find((m) => m.jobId === jobId);
+    fetch("/api/sm8/measure", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    })
+      .then(async (r) => {
+        if (!r.ok) {
+          const j = await r.json().catch(() => ({ message: "Measurement failed" }));
+          throw new Error(j.message ?? "Measurement failed");
+        }
+        return r.json() as Promise<Measurement>;
+      })
+      .then((m) => {
+        setMeasurement(m);
+        setStage("done");
+      })
+      .catch((e: unknown) => {
+        setErrorMsg(e instanceof Error ? e.message : "Measurement failed");
+        setStage("error");
+      });
+  }, [token]);
 
-  const createMutation = useMutation({
-    mutationFn: () =>
-      apiRequest("POST", "/api/measurements", { address, jobId }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/measurements"] });
-    },
-  });
+  const breakdown = measurement?.roofingBreakdown as RoofingBreakdown | undefined;
 
-  if (authLoading || measurementsLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="text-muted-foreground text-sm">Loading…</div>
-      </div>
-    );
+  async function handleDownload() {
+    if (!measurement || !breakdown) return;
+    setDownloading(true);
+    try {
+      const b64 = await generatePDFBase64(measurement, breakdown);
+      const blob = new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], {
+        type: "application/pdf",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `RoofM8-${measurement.jobId ?? "report"}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore
+    } finally {
+      setDownloading(false);
+    }
   }
 
-  if (!user) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-4 p-6 bg-background">
-        <div className="flex items-center gap-2 text-primary">
-          <Hexagon className="w-8 h-8 fill-primary/20" />
-          <span className="font-bold text-xl">RoofM8</span>
-        </div>
-        <p className="text-sm text-muted-foreground text-center max-w-xs">
-          Sign in to your RoofM8 account to measure roofs directly from ServiceM8.
-        </p>
-        <Button asChild>
-          <a href="/login" target="_top" className="flex items-center gap-2">
-            <ExternalLink className="w-4 h-4" />
-            Sign In to RoofM8
-          </a>
-        </Button>
-      </div>
-    );
+  async function handlePostDiary() {
+    if (!measurement || !breakdown) return;
+    setPosting(true);
+    try {
+      const b64 = await generatePDFBase64(measurement, breakdown);
+      const r = await fetch("/api/sm8/diary", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, pdfBase64: b64 }),
+      });
+      if (!r.ok) {
+        const j = await r.json().catch(() => ({ message: "Failed to post" }));
+        throw new Error((j as { message?: string }).message ?? "Failed to post");
+      }
+      setPosted(true);
+    } catch (e: unknown) {
+      alert(e instanceof Error ? e.message : "Failed to post to diary");
+    } finally {
+      setPosting(false);
+    }
   }
 
   return (
-    <div className="min-h-screen bg-background p-4">
-      <div className="max-w-md mx-auto space-y-4">
-        <div className="flex items-center gap-2">
-          <Hexagon className="w-6 h-6 text-primary fill-primary/20" />
-          <span className="font-semibold text-foreground">RoofM8</span>
+    <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
+      <div className="w-full max-w-sm space-y-4">
+
+        {/* Header */}
+        <div className="flex items-center gap-2 mb-1">
+          <Home className="w-5 h-5 text-primary" />
+          <span className="font-bold text-lg tracking-tight">RoofM8</span>
         </div>
 
-        {address && (
-          <p className="text-sm text-muted-foreground">
-            <span className="font-medium text-foreground">Job address:</span> {address}
-          </p>
+        {/* Measuring state */}
+        {stage === "measuring" && (
+          <div className="rounded-xl border bg-card p-6 flex flex-col items-center gap-4 text-center shadow-sm">
+            <Loader2 className="w-10 h-10 text-primary animate-spin" />
+            <div>
+              <p className="font-semibold text-base">Measuring roof…</p>
+              <p className="text-sm text-muted-foreground mt-1">
+                Pulling satellite data and calculating materials. This takes a few seconds.
+              </p>
+            </div>
+          </div>
         )}
 
-        {createMutation.isError && (
-          <Alert variant="destructive">
-            <AlertCircle className="h-4 w-4" />
-            <AlertDescription>
-              {(createMutation.error as Error)?.message ?? "Measurement failed. Please try again."}
-            </AlertDescription>
-          </Alert>
+        {/* Error state */}
+        {stage === "error" && (
+          <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-6 flex flex-col items-center gap-3 text-center shadow-sm">
+            <XCircle className="w-10 h-10 text-destructive" />
+            <div>
+              <p className="font-semibold text-base text-destructive">Measurement failed</p>
+              <p className="text-sm text-muted-foreground mt-1">{errorMsg}</p>
+            </div>
+          </div>
         )}
 
-        {existing ? (
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base flex items-center gap-2">
-                <CheckCircle className="w-4 h-4 text-green-600" />
-                Measurement Complete
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Total area</span>
-                <span className="font-semibold">{existing.totalSqFt.toLocaleString()} sq ft</span>
+        {/* Success state */}
+        {stage === "done" && measurement && breakdown && (
+          <>
+            <div className="rounded-xl border bg-card p-5 shadow-sm space-y-4">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-5 h-5 text-green-500 shrink-0" />
+                <p className="font-semibold text-sm leading-tight">{measurement.address}</p>
               </div>
-              {existing.roofingBreakdown && (
-                <>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Shingle squares</span>
-                    <span className="font-semibold">
-                      {(existing.roofingBreakdown as { shingleSquaresWithWaste?: number }).shingleSquaresWithWaste?.toFixed(1) ?? "—"} sq
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Ridge / hip</span>
-                    <span className="font-semibold">
-                      {(existing.roofingBreakdown as { ridgeHipLinFt?: number }).ridgeHipLinFt?.toFixed(0) ?? "—"} lin ft
-                    </span>
-                  </div>
-                </>
-              )}
-              <Button variant="outline" size="sm" asChild className="w-full mt-3">
-                <a href={`/?highlight=${existing.id}`} target="_top">
-                  View full report
-                </a>
-              </Button>
-            </CardContent>
-          </Card>
-        ) : (
-          <Card>
-            <CardContent className="pt-6 space-y-4">
-              <div className="flex items-start gap-3">
-                <Ruler className="w-5 h-5 text-primary mt-0.5 shrink-0" />
-                <div>
-                  <p className="text-sm font-medium">Satellite Roof Measurement</p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Uses Google Solar API to calculate area, pitch, and materials from aerial imagery.
-                  </p>
+
+              {/* Key metrics grid */}
+              <div className="grid grid-cols-2 gap-2">
+                <Metric label="Total Area" value={`${measurement.totalSqFt.toLocaleString()} sq ft`} />
+                <Metric label="Shingle Squares" value={`${breakdown.shingleSquaresWithWaste} sq`} />
+                <Metric label="Ridge / Hip Cap" value={`${breakdown.ridgeHipLinFt} lin ft`} />
+                <Metric label="Drip Edge" value={`${breakdown.dripEdgeLinFt} lin ft`} />
+                <Metric label="Starter Shingles" value={`${breakdown.starterBundles} bundles`} />
+                <Metric label="Step Flashing" value={`${breakdown.stepFlashingLinFt} lin ft`} />
+              </div>
+
+              {/* Pitch info */}
+              {Array.isArray(measurement.pitchData) && (measurement.pitchData as unknown[]).length > 0 && (
+                <div className="text-xs text-muted-foreground border-t pt-3">
+                  <span className="font-medium">Pitch:</span>{" "}
+                  {(measurement.pitchData as Array<{ pitch: number; area: number }>)
+                    .map((p) => `${p.pitch}/12`)
+                    .join(", ")}
                 </div>
-              </div>
-              <Button
-                className="w-full"
-                onClick={() => createMutation.mutate()}
-                disabled={createMutation.isPending || !address}
-                data-testid="button-measure-roof"
-              >
-                {createMutation.isPending ? "Measuring…" : "Measure Roof"}
-              </Button>
-              {!address && (
-                <p className="text-xs text-destructive text-center">No job address found.</p>
               )}
-            </CardContent>
-          </Card>
+            </div>
+
+            {/* Actions */}
+            <div className="flex flex-col gap-2">
+              <Button
+                onClick={handleDownload}
+                disabled={downloading}
+                variant="outline"
+                className="w-full"
+                data-testid="button-download-pdf"
+              >
+                {downloading ? (
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                ) : (
+                  <FileDown className="w-4 h-4 mr-2" />
+                )}
+                {downloading ? "Generating PDF…" : "Download PDF Report"}
+              </Button>
+
+              {posted ? (
+                <div className="flex items-center justify-center gap-2 rounded-lg border border-green-300 bg-green-50 dark:bg-green-950/30 px-4 py-2.5 text-sm text-green-700 dark:text-green-400">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  PDF posted to job diary
+                </div>
+              ) : (
+                <Button
+                  onClick={handlePostDiary}
+                  disabled={posting}
+                  className="w-full"
+                  data-testid="button-post-diary"
+                >
+                  {posting ? (
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  ) : (
+                    <BookOpen className="w-4 h-4 mr-2" />
+                  )}
+                  {posting ? "Posting to Diary…" : "Post PDF to Job Diary"}
+                </Button>
+              )}
+            </div>
+
+            {/* Disclaimer */}
+            <div className="flex items-start gap-2 text-xs text-muted-foreground">
+              <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+              <span>
+                Measurements are estimates from satellite imagery. Always verify on-site before ordering materials.
+              </span>
+            </div>
+          </>
         )}
       </div>
+    </div>
+  );
+}
+
+function Metric({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg bg-muted/50 px-3 py-2">
+      <p className="text-[10px] uppercase tracking-wide text-muted-foreground font-medium">{label}</p>
+      <p className="text-sm font-semibold mt-0.5">{value}</p>
     </div>
   );
 }

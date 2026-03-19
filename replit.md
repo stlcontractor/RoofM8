@@ -18,14 +18,17 @@ RoofM8 is a web-based roof measurement addon for ServiceM8 that uses the Google 
   - `PATCH /api/measurements/:id/pipe-boots` - Override pipe boot sizes/quantities
   - `POST /api/measurements/:id/post-diary` - Post PDF report to ServiceM8 job diary
   - `GET /manifest.json` - ServiceM8 addon manifest (URLs auto-generated from request host)
-  - `POST /api/sm8/event` - ServiceM8 event callback (handles addon actions, returns embed URL)
+  - `POST /api/sm8/event` - ServiceM8 event callback; verifies HMAC-SHA256 JWT, creates addon session, returns embed URL
+  - `GET /api/sm8/session/:token` - Returns addon session data (jobId, address, measurementId)
+  - `POST /api/sm8/measure` - Runs Google Solar measurement for a session's address; idempotent; no login required
+  - `POST /api/sm8/diary` - Generates and posts PDF to ServiceM8 job diary using session's SM8 access token
 
 ### Frontend (React + TypeScript + Vite)
 - **Pages:**
   - `/login` - Login page (public) — email + password
   - `/` - Dashboard with measurement list and form
   - `/settings` - Settings page
-  - `/embed` - ServiceM8 job embed page (public, handles own auth check)
+  - `/embed?token=<token>` - ServiceM8 job embed (no login required); auto-measures on load, shows materials breakdown, download PDF, post to diary
 - **Authentication:** `useAuth()` hook manages user state via React Query
 - **Measurement Tracking:** UI shows `X/10 measurements used` in sidebar
 
