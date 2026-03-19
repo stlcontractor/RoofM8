@@ -51,7 +51,7 @@ export const measurements = pgTable("measurements", {
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
-  username: text("username").unique().notNull(),
+  email: text("email").unique().notNull(),
   password: text("password").notNull(),
   measurementsUsed: integer("measurements_used").default(0),
   measurementsLimit: integer("measurements_limit").default(10),
