@@ -14,7 +14,7 @@ export interface IStorage {
   createMeasurement(measurement: typeof measurements.$inferInsert): Promise<Measurement>;
   updateMeasurementPipeBoots(id: number, pipeBoots: RoofingBreakdown["pipeBoots"]): Promise<Measurement | undefined>;
   
-  getUserByUsername(username: string): Promise<User | undefined>;
+  getUserByEmail(email: string): Promise<User | undefined>;
   createUser(user: typeof users.$inferInsert): Promise<User>;
   getUserById(id: number): Promise<User | undefined>;
   incrementMeasurementCount(userId: number): Promise<User>;
@@ -50,8 +50,8 @@ export class DatabaseStorage implements IStorage {
     return result;
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    const [user] = await db.select().from(users).where(eq(users.username, username));
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.email, email));
     return user;
   }
 

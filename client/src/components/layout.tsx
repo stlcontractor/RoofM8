@@ -57,7 +57,7 @@ export function Layout({ children }: { children: ReactNode }) {
                 <User className="w-5 h-5 text-muted-foreground" />
               </div>
               <div className="overflow-hidden">
-                <p className="text-sm font-semibold truncate">{user?.username}</p>
+                <p className="text-sm font-semibold truncate">{user?.email}</p>
                 <p className="text-xs text-muted-foreground truncate">{measurementsRemaining}/{user?.measurementsLimit} measurements left</p>
               </div>
             </div>

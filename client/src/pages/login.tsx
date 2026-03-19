@@ -3,12 +3,12 @@ import { useLocation } from "wouter";
 import { Hexagon, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { api } from "@shared/routes";
 
 export default function LoginPage() {
-  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -23,11 +23,11 @@ export default function LoginPage() {
       const response = await fetch(api.auth.login.path, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ email, password }),
       });
 
       if (!response.ok) {
-        setError("Invalid username or password");
+        setError("Invalid email or password");
         setIsLoading(false);
         return;
       }
@@ -63,14 +63,15 @@ export default function LoginPage() {
             )}
 
             <div className="space-y-2">
-              <label className="text-sm font-medium text-foreground">Username</label>
+              <label className="text-sm font-medium text-foreground">Email</label>
               <Input
-                type="text"
-                placeholder="Enter your username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
+                type="email"
+                placeholder="Enter your email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 disabled={isLoading}
                 className="h-11 bg-background/50"
+                data-testid="input-email"
               />
             </div>
 
@@ -83,13 +84,15 @@ export default function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 disabled={isLoading}
                 className="h-11 bg-background/50"
+                data-testid="input-password"
               />
             </div>
 
             <Button
               type="submit"
               className="w-full h-11 text-base shadow-md shadow-primary/20 hover:shadow-lg hover:shadow-primary/30"
-              disabled={isLoading || !username || !password}
+              disabled={isLoading || !email || !password}
+              data-testid="button-signin"
             >
               {isLoading ? "Signing in..." : "Sign In"}
             </Button>

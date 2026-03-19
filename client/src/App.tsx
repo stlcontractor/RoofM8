@@ -7,6 +7,7 @@ import NotFound from "@/pages/not-found";
 import Dashboard from "@/pages/dashboard";
 import Settings from "@/pages/settings";
 import LoginPage from "@/pages/login";
+import EmbedPage from "@/pages/embed";
 import { useAuth } from "@/hooks/use-auth";
 
 function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
@@ -29,7 +30,7 @@ function Router() {
   const [location] = useLocation();
   const { user, isLoading } = useAuth();
 
-  // Don't require auth for login page
+  // Public routes — no auth required
   if (location === "/login") {
     return (
       <Switch>
@@ -37,6 +38,11 @@ function Router() {
         <Route component={NotFound} />
       </Switch>
     );
+  }
+
+  // ServiceM8 embed — handles its own auth state
+  if (location === "/embed") {
+    return <EmbedPage />;
   }
 
   // If user is not loaded yet, show loading
@@ -53,6 +59,7 @@ function Router() {
     <Switch>
       <Route path="/" component={Dashboard} />
       <Route path="/settings" component={Settings} />
+      <Route path="/embed" component={EmbedPage} />
       <Route component={NotFound} />
     </Switch>
   );

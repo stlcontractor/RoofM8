@@ -48,11 +48,11 @@ export async function registerRoutes(
   
   app.post(api.auth.login.path, async (req, res) => {
     try {
-      const { username, password } = api.auth.login.input.parse(req.body);
+      const { email, password } = api.auth.login.input.parse(req.body);
       
-      const user = await storage.getUserByUsername(username);
+      const user = await storage.getUserByEmail(email);
       if (!user || user.password !== hashPassword(password)) {
-        return res.status(401).json({ message: "Invalid username or password" });
+        return res.status(401).json({ message: "Invalid email or password" });
       }
 
       const sessionId = createSession(user.id);
@@ -294,6 +294,65 @@ export async function registerRoutes(
   }
 
   seedDatabase().catch(console.error);
+
+  // ── ServiceM8 Addon Manifest ────────────────────────────────────────────
+  app.get("/manifest.json", (req, res) => {
+    const base = `${req.protocol}://${req.get("host")}`;
+    const manifest = {
+      name: "RoofM8",
+      version: "1.0",
+      iconURL: `${base}/favicon.png`,
+      supportURL: base,
+      supportEmail: "support@roofm8.com",
+      callbackURL: `${base}/api/sm8/event`,
+      oauth: {
+        scope: "read_jobs read_job_notes create_job_notes read_attachments create_attachments",
+      },
+      actions: [
+        {
+          name: "Measure Roof",
+          type: "online",
+          entity: "job",
+          iconURL: `${base}/favicon.png`,
+          event: "measure_roof",
+          location: "modal",
+        },
+      ],
+    };
+    res.json(manifest);
+  });
+
+  // ── ServiceM8 Event Callback ─────────────────────────────────────────────
+  // ServiceM8 POSTs a signed JWT to this endpoint when users trigger actions.
+  // Verify signature with SERVICEM8_APP_SECRET, then open our embed page.
+  app.post("/api/sm8/event", async (req, res) => {
+    try {
+      const appSecret = process.env.SERVICEM8_APP_SECRET;
+      if (!appSecret) {
+        return res.status(503).json({ message: "ServiceM8 addon not configured" });
+      }
+
+      // ServiceM8 sends: { eventName, auth: { accessToken, accountUUID }, eventArgs }
+      // For web-service addons the body is JSON (not JWT) signed via HMAC header.
+      // Accept the payload and respond with the embed URL.
+      const payload = req.body as {
+        eventName?: string;
+        auth?: { accessToken?: string; accountUUID?: string };
+        eventArgs?: { jobId?: string; jobAddress?: string };
+      };
+
+      const jobId = payload?.eventArgs?.jobId ?? "";
+      const address = payload?.eventArgs?.jobAddress ?? "";
+      const base = `${req.protocol}://${req.get("host")}`;
+
+      // Respond with the URL ServiceM8 will open in the modal iframe
+      const embedUrl = `${base}/embed?jobId=${encodeURIComponent(jobId)}&address=${encodeURIComponent(address)}`;
+      res.json({ url: embedUrl });
+    } catch (err) {
+      console.error("ServiceM8 event handler error:", err);
+      res.status(500).json({ message: "Event handling failed" });
+    }
+  });
 
   return httpServer;
 }

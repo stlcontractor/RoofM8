@@ -1,15 +1,15 @@
 # RoofM8 - ServiceM8 Roof Measurement Addon
 
 ## Project Overview
-RoofM8 is a web-based roof measurement addon that uses the Google Solar API to automatically measure properties. It features username/password authentication with per-tier measurement limits (default 10 measurements per subscription tier).
+RoofM8 is a web-based roof measurement addon for ServiceM8 that uses the Google Solar API to automatically measure properties. It features email/password authentication with per-tier measurement limits (default 10 measurements per subscription tier). It is designed as a ServiceM8 Partner Platform addon with a manifest, event callback, and embeddable job view.
 
 ## Architecture
 
 ### Backend (Express.js + TypeScript)
-- **Authentication:** Username/password login with SHA256 hashing, 7-day session cookies
+- **Authentication:** Email/password login with SHA256 hashing, 7-day session cookies
 - **Database:** PostgreSQL with Drizzle ORM
 - **API Routes:**
-  - `POST /api/auth/login` - Username/password login
+  - `POST /api/auth/login` - Email/password login (field: `email`)
   - `GET /api/auth/me` - Get current user
   - `POST /api/auth/logout` - Logout
   - `GET /api/measurements` - List all measurements
@@ -17,17 +17,20 @@ RoofM8 is a web-based roof measurement addon that uses the Google Solar API to a
   - `POST /api/measurements` - Create new measurement (checks limit, computes roofing breakdown)
   - `PATCH /api/measurements/:id/pipe-boots` - Override pipe boot sizes/quantities
   - `POST /api/measurements/:id/post-diary` - Post PDF report to ServiceM8 job diary
+  - `GET /manifest.json` - ServiceM8 addon manifest (URLs auto-generated from request host)
+  - `POST /api/sm8/event` - ServiceM8 event callback (handles addon actions, returns embed URL)
 
 ### Frontend (React + TypeScript + Vite)
 - **Pages:**
-  - `/login` - Login page (public)
+  - `/login` - Login page (public) — email + password
   - `/` - Dashboard with measurement list and form
   - `/settings` - Settings page
+  - `/embed` - ServiceM8 job embed page (public, handles own auth check)
 - **Authentication:** `useAuth()` hook manages user state via React Query
 - **Measurement Tracking:** UI shows `X/10 measurements used` in sidebar
 
 ### Database Schema
-- **users table:** id, username (unique), password (SHA256), measurementsUsed, measurementsLimit
+- **users table:** id, email (unique), password (SHA256), measurementsUsed, measurementsLimit
 - **measurements table:** id, address, jobId (optional), totalSqFt, pitchData, diagramUrl, roofGeometry (JSONB), roofingBreakdown (JSONB), createdAt
 
 ## Google Solar API Integration
@@ -49,9 +52,19 @@ RoofM8 is a web-based roof measurement addon that uses the Google Solar API to a
 - Admin can upgrade users by updating `measurementsLimit` in database
 
 ## Default Test Credentials
-- **Username:** demo
+- **Email:** demo@roofm8.com
 - **Password:** demo123
 - **Measurements used:** 0/10
+
+## ServiceM8 Addon Setup
+To register RoofM8 as a ServiceM8 addon:
+1. Go to developer.servicem8.com and create a new Store Item
+2. Upload the manifest from your production URL: `https://<your-app>.replit.app/manifest.json`
+3. Set the **callbackURL** in manifest to `https://<your-app>.replit.app/api/sm8/event`
+4. Add the App ID as `SERVICEM8_APP_ID` and App Secret as `SERVICEM8_APP_SECRET` in Replit secrets
+5. When users click "Measure Roof" on a Job Card, ServiceM8 POSTs to `/api/sm8/event` and the embed page opens in a modal
+- **Scopes requested:** `read_jobs read_job_notes create_job_notes read_attachments create_attachments`
+- **Embed page:** `/embed?jobId=JOB-XXX&address=...` — shows existing measurement or triggers a new one
 
 ## Deployment
 - **Production URL:** https://roof-m-8--lgregorybuildin.replit.app
