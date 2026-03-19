@@ -51,6 +51,20 @@ export const measurements = pgTable("measurements", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// ── Company settings table (singleton, id=1) ───────────────────────────────
+export const companySettings = pgTable("company_settings", {
+  id: serial("id").primaryKey(),
+  companyName: text("company_name").notNull().default(""),
+  phone: text("phone").notNull().default(""),
+  abn: text("abn").notNull().default(""),
+  licenseNumber: text("license_number").notNull().default(""),
+  contactEmail: text("contact_email").notNull().default(""),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export type CompanySettings = typeof companySettings.$inferSelect;
+export const insertCompanySettingsSchema = createInsertSchema(companySettings).omit({ id: true, updatedAt: true });
+
 // ── Users table ────────────────────────────────────────────────────────────
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),

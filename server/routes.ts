@@ -212,9 +212,9 @@ export async function registerRoutes(
       return res.status(401).json({ message: "User not found" });
     }
 
-    if (user.measurementsUsed >= user.measurementsLimit) {
+    if ((user.measurementsUsed ?? 0) >= (user.measurementsLimit ?? 10)) {
       return res.status(403).json({ 
-        message: `Measurement limit reached. You have used ${user.measurementsUsed}/${user.measurementsLimit} measurements. Please upgrade your plan.` 
+        message: `Measurement limit reached. You have used ${user.measurementsUsed ?? 0}/${user.measurementsLimit ?? 10} measurements.` 
       });
     }
 
@@ -459,7 +459,7 @@ export async function registerRoutes(
       supportEmail: "support@roofm8.com",
       callbackURL: `${base}/api/sm8/event`,
       oauth: {
-        scope: "read_jobs read_job_notes create_job_notes read_attachments create_attachments",
+        scope: "read_jobs read_job_notes create_job_notes read_attachments create_attachments manage_quotes",
       },
       actions: [
         {
@@ -686,6 +686,208 @@ export async function registerRoutes(
       const msg = err instanceof Error ? err.message : "Failed to post to diary";
       res.status(500).json({ message: msg });
     }
+  });
+
+  // ── ServiceM8 Addon: Create SM8 Quote with line items ────────────────────
+  app.post("/api/sm8/quote", async (req, res) => {
+    const schema = z.object({ token: z.string() });
+    const { token } = schema.parse(req.body);
+
+    const session = getAddonSession(token);
+    if (!session) {
+      return res.status(401).json({ message: "Session expired. Please close this window and try again." });
+    }
+    if (!session.jobId) {
+      return res.status(400).json({ message: "No job ID in session" });
+    }
+    if (!session.sm8AccessToken) {
+      return res.status(503).json({ message: "No ServiceM8 access token available" });
+    }
+    if (!session.measurementId) {
+      return res.status(400).json({ message: "No measurement found. Please measure the roof first." });
+    }
+
+    const measurement = await storage.getMeasurement(session.measurementId);
+    if (!measurement || !measurement.roofingBreakdown) {
+      return res.status(404).json({ message: "Measurement not found" });
+    }
+
+    const breakdown = measurement.roofingBreakdown as import("@shared/schema").RoofingBreakdown;
+
+    try {
+      // 1. Create quote record
+      const quoteRes = await fetch("https://api.servicem8.com/api_1.0/Quote.json", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${session.sm8AccessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          job_uuid: session.jobId,
+          status: "Pending",
+          notes: `Roof measurement via RoofM8 satellite data. Total area: ${measurement.totalSqFt.toLocaleString()} sq ft.`,
+        }),
+      });
+
+      if (!quoteRes.ok) {
+        const txt = await quoteRes.text();
+        throw new Error(`Failed to create SM8 quote: ${quoteRes.status} ${txt.slice(0, 150)}`);
+      }
+
+      const quoteUUID = quoteRes.headers.get("x-record-uuid");
+      if (!quoteUUID) {
+        throw new Error("ServiceM8 did not return a quote UUID");
+      }
+
+      // 2. Add line items
+      const lineItems: Array<{ name: string; quantity: number; unit: string }> = [
+        { name: "Shingles (incl. waste)", quantity: breakdown.shingleSquaresWithWaste, unit: "Squares" },
+        { name: "Underlayment", quantity: breakdown.shingleSquares, unit: "Squares" },
+        { name: "Ridge & Hip Cap", quantity: breakdown.ridgeHipLinFt, unit: "Lin ft" },
+        { name: "Drip Edge", quantity: breakdown.dripEdgeLinFt, unit: "Lin ft" },
+        { name: "Starter Shingles", quantity: breakdown.starterLinFt, unit: "Lin ft" },
+      ];
+      if (breakdown.stepFlashingLinFt > 0) {
+        lineItems.push({ name: "Step Flashing", quantity: breakdown.stepFlashingLinFt, unit: "Lin ft" });
+      }
+      if (Array.isArray(breakdown.pipeBoots)) {
+        for (const boot of breakdown.pipeBoots) {
+          if (boot.quantity > 0) {
+            lineItems.push({ name: `Pipe Boot ${boot.size}`, quantity: boot.quantity, unit: "Each" });
+          }
+        }
+      }
+
+      for (const item of lineItems) {
+        await fetch("https://api.servicem8.com/api_1.0/QuoteLineItem.json", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${session.sm8AccessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            quote_uuid: quoteUUID,
+            name: item.name,
+            description: `${item.quantity} ${item.unit}`,
+            quantity: item.quantity,
+            unit_price: 0,
+            unit_cost: 0,
+          }),
+        });
+      }
+
+      res.json({ ok: true, quoteUUID });
+    } catch (err) {
+      console.error("SM8 quote creation error:", err);
+      const msg = err instanceof Error ? err.message : "Failed to create quote";
+      res.status(500).json({ message: msg });
+    }
+  });
+
+  // ── ServiceM8 Addon: Manual measurement override ─────────────────────────
+  app.post("/api/sm8/override", async (req, res) => {
+    const schema = z.object({
+      token: z.string(),
+      overrides: z.object({
+        totalSqFt: z.number().positive().optional(),
+        ridgeHipLinFt: z.number().min(0).optional(),
+        dripEdgeLinFt: z.number().min(0).optional(),
+        stepFlashingLinFt: z.number().min(0).optional(),
+      }),
+    });
+
+    try {
+      const { token, overrides } = schema.parse(req.body);
+      const session = getAddonSession(token);
+      if (!session || !session.measurementId) {
+        return res.status(401).json({ message: "Session expired" });
+      }
+
+      const measurement = await storage.getMeasurement(session.measurementId);
+      if (!measurement || !measurement.roofGeometry || !measurement.roofingBreakdown) {
+        return res.status(404).json({ message: "Measurement not found" });
+      }
+
+      const existingBreakdown = measurement.roofingBreakdown as import("@shared/schema").RoofingBreakdown;
+      const geometry = measurement.roofGeometry as import("@shared/schema").RoofGeometry;
+
+      // Build overridden geometry by scaling or replacing values
+      const origTotal = geometry.totalAreaSqFt || measurement.totalSqFt;
+      const newTotal = overrides.totalSqFt ?? origTotal;
+      const scaleFactor = origTotal > 0 ? newTotal / origTotal : 1;
+
+      // If ridgeHipLinFt is given, split it proportionally between ridge and hip
+      const origRidgeHip = geometry.ridgeLinFt + geometry.hipLinFt;
+      const newRidgeHip = overrides.ridgeHipLinFt ?? origRidgeHip;
+      const ridgeFraction = origRidgeHip > 0 ? geometry.ridgeLinFt / origRidgeHip : 0.5;
+
+      const overriddenGeometry: import("@shared/schema").RoofGeometry = {
+        segments: geometry.segments.map((s) => ({
+          ...s,
+          areaSqFt: Math.round(s.areaSqFt * scaleFactor),
+        })),
+        totalAreaSqFt: Math.round(newTotal),
+        ridgeLinFt: Math.round(newRidgeHip * ridgeFraction),
+        hipLinFt: Math.round(newRidgeHip * (1 - ridgeFraction)),
+        eavePerimeterLinFt: overrides.dripEdgeLinFt ?? geometry.eavePerimeterLinFt,
+        wallIntersectionLinFt: overrides.stepFlashingLinFt ?? geometry.wallIntersectionLinFt,
+      };
+
+      const { calculateRoofingBreakdown } = await import("./roofingCalc");
+      const newBreakdown = calculateRoofingBreakdown(overriddenGeometry, existingBreakdown.wasteFactor);
+
+      const updated = await storage.updateMeasurement(session.measurementId, {
+        totalSqFt: Math.round(newTotal),
+        roofGeometry: overriddenGeometry,
+        roofingBreakdown: newBreakdown,
+      });
+
+      res.json(updated);
+    } catch (err) {
+      if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
+      res.status(500).json({ message: "Override failed" });
+    }
+  });
+
+  // ── Company Settings ──────────────────────────────────────────────────────
+  app.get("/api/settings/company", async (req, res) => {
+    const sessionId = req.cookies.session;
+    const userId = sessionId ? getSessionUser(sessionId) : null;
+    if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+    const settings = await storage.getCompanySettings();
+    res.json(settings ?? { companyName: "", phone: "", abn: "", licenseNumber: "", contactEmail: "" });
+  });
+
+  app.put("/api/settings/company", async (req, res) => {
+    const sessionId = req.cookies.session;
+    const userId = sessionId ? getSessionUser(sessionId) : null;
+    if (!userId) return res.status(401).json({ message: "Unauthorized" });
+    const user = await storage.getUserById(userId);
+    if (!user || !user.isAdmin) return res.status(403).json({ message: "Admin access required" });
+
+    const schema = z.object({
+      companyName: z.string().max(100).optional(),
+      phone: z.string().max(30).optional(),
+      abn: z.string().max(20).optional(),
+      licenseNumber: z.string().max(50).optional(),
+      contactEmail: z.string().email().or(z.literal("")).optional(),
+    });
+
+    try {
+      const input = schema.parse(req.body);
+      const updated = await storage.upsertCompanySettings(input);
+      res.json(updated);
+    } catch (err) {
+      if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
+      res.status(500).json({ message: "Failed to save settings" });
+    }
+  });
+
+  // Public endpoint — used by embed iframe to get branding for PDF
+  app.get("/api/public/company", async (_req, res) => {
+    const settings = await storage.getCompanySettings();
+    res.json(settings ?? { companyName: "", phone: "", abn: "", licenseNumber: "", contactEmail: "" });
   });
 
   return httpServer;

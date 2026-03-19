@@ -1,5 +1,5 @@
 import { jsPDF } from "jspdf";
-import type { Measurement, RoofingBreakdown } from "@shared/schema";
+import type { Measurement, RoofingBreakdown, CompanySettings } from "@shared/schema";
 
 async function fetchImageAsDataUrl(url: string): Promise<string | null> {
   try {
@@ -17,7 +17,21 @@ async function fetchImageAsDataUrl(url: string): Promise<string | null> {
   }
 }
 
-async function buildPDF(measurement: Measurement, breakdown: RoofingBreakdown): Promise<jsPDF> {
+export async function fetchCompanySettings(): Promise<Partial<CompanySettings>> {
+  try {
+    const r = await fetch("/api/public/company");
+    if (!r.ok) return {};
+    return await r.json();
+  } catch {
+    return {};
+  }
+}
+
+async function buildPDF(
+  measurement: Measurement,
+  breakdown: RoofingBreakdown,
+  company: Partial<CompanySettings> = {}
+): Promise<jsPDF> {
   const doc = new jsPDF();
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -34,22 +48,37 @@ async function buildPDF(measurement: Measurement, breakdown: RoofingBreakdown): 
 
   // ── Header bar ─────────────────────────────────────────────────────────────
   doc.setFillColor(30, 64, 175);
-  doc.rect(0, 0, pageWidth, 42, "F");
+  doc.rect(0, 0, pageWidth, 48, "F");
 
-  doc.setFontSize(24);
+  const hasCompany = !!(company.companyName);
+
+  // Left: company name (or RoofM8 fallback) + "Roof Quote"
+  doc.setFontSize(hasCompany ? 20 : 24);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(255, 255, 255);
-  doc.text("RoofM8", margin, 17);
+  doc.text(hasCompany ? company.companyName! : "RoofM8", margin, 16);
 
-  doc.setFontSize(11);
+  doc.setFontSize(10);
   doc.setFont("helvetica", "normal");
-  doc.text("Roof Measurement & Materials Quote", margin, 28);
+  doc.text(hasCompany ? "Powered by RoofM8" : "Roof Measurement & Materials Quote", margin, 26);
 
+  // Right: company contact info
   const dateStr = new Date().toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric" });
-  doc.setFontSize(9);
-  doc.text(`Generated: ${dateStr}`, pageWidth - margin, 28, { align: "right" });
+  const rightLines: string[] = [];
+  if (company.phone) rightLines.push(`Phone: ${company.phone}`);
+  if (company.abn) rightLines.push(`ABN: ${company.abn}`);
+  if (company.licenseNumber) rightLines.push(`Lic: ${company.licenseNumber}`);
+  if (company.contactEmail) rightLines.push(company.contactEmail);
+  rightLines.push(`Generated: ${dateStr}`);
 
-  y = 54;
+  doc.setFontSize(8.5);
+  let ry = 12;
+  for (const line of rightLines) {
+    doc.text(line, pageWidth - margin, ry, { align: "right" });
+    ry += 7;
+  }
+
+  y = 58;
   doc.setTextColor(0, 0, 0);
 
   // ── Job info block ─────────────────────────────────────────────────────────
@@ -89,7 +118,7 @@ async function buildPDF(measurement: Measurement, breakdown: RoofingBreakdown): 
     doc.setFontSize(12);
     doc.setFont("helvetica", "bold");
     doc.setTextColor(30, 64, 175);
-    doc.text("Roof Diagram", margin, y);
+    doc.text("Satellite Roof View", margin, y);
     doc.setDrawColor(30, 64, 175);
     doc.setLineWidth(0.5);
     doc.line(margin, y + 2, margin + contentWidth, y + 2);
@@ -99,7 +128,7 @@ async function buildPDF(measurement: Measurement, breakdown: RoofingBreakdown): 
     if (imageData) {
       try {
         const imgW = contentWidth;
-        const imgH = imgW * 0.55;
+        const imgH = imgW * 0.5;
         checkPage(imgH + 8);
         doc.addImage(imageData, "JPEG", margin, y, imgW, imgH);
         y += imgH + 10;
@@ -109,7 +138,7 @@ async function buildPDF(measurement: Measurement, breakdown: RoofingBreakdown): 
     }
   }
 
-  // ── Quote summary ──────────────────────────────────────────────────────────
+  // ── Quote summary highlight boxes ──────────────────────────────────────────
   checkPage(60);
   doc.setFontSize(12);
   doc.setFont("helvetica", "bold");
@@ -120,7 +149,6 @@ async function buildPDF(measurement: Measurement, breakdown: RoofingBreakdown): 
   doc.line(margin, y + 2, margin + contentWidth, y + 2);
   y += 10;
 
-  // Summary highlight boxes (2 per row)
   const boxW = (contentWidth - 6) / 2;
   const summaryItems = [
     { label: "Shingles (incl. waste)", value: `${breakdown.shingleSquaresWithWaste}`, unit: "squares" },
@@ -130,13 +158,11 @@ async function buildPDF(measurement: Measurement, breakdown: RoofingBreakdown): 
   ];
 
   let boxX = margin;
-  let boxRow = 0;
   for (let i = 0; i < summaryItems.length; i++) {
     const item = summaryItems[i];
     if (i % 2 === 0) {
       boxX = margin;
       if (i > 0) y += 22;
-      boxRow++;
     } else {
       boxX = margin + boxW + 6;
     }
@@ -157,7 +183,6 @@ async function buildPDF(measurement: Measurement, breakdown: RoofingBreakdown): 
   }
   y += 26;
 
-  // Also show bundles note
   doc.setFontSize(8);
   doc.setFont("helvetica", "italic");
   doc.setTextColor(100, 100, 100);
@@ -267,9 +292,6 @@ async function buildPDF(measurement: Measurement, breakdown: RoofingBreakdown): 
   y += 10;
 
   doc.setFontSize(9);
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(0, 0, 0);
-
   const statRows: [string, string][] = [
     ["Total Roof Area", `${measurement.totalSqFt.toLocaleString()} sq ft (${breakdown.shingleSquares} squares)`],
     ["Shingles Required (with waste)", `${breakdown.shingleSquaresWithWaste} squares`],
@@ -299,8 +321,9 @@ async function buildPDF(measurement: Measurement, breakdown: RoofingBreakdown): 
   doc.setFontSize(7.5);
   doc.setFont("helvetica", "italic");
   doc.setTextColor(140, 140, 160);
+  const footerCompany = company.companyName ? `${company.companyName} · ` : "";
   doc.text(
-    "RoofM8 — Satellite measurements via Google Solar API. Always verify on-site before ordering materials.",
+    `${footerCompany}Roof measurements via Google Solar API satellite data. Always verify on-site before ordering materials.`,
     margin, y, { maxWidth: contentWidth }
   );
 
@@ -308,12 +331,14 @@ async function buildPDF(measurement: Measurement, breakdown: RoofingBreakdown): 
 }
 
 export async function generatePDF(measurement: Measurement, breakdown: RoofingBreakdown): Promise<void> {
-  const doc = await buildPDF(measurement, breakdown);
+  const company = await fetchCompanySettings();
+  const doc = await buildPDF(measurement, breakdown, company);
   const filename = `RoofM8-${(measurement.jobId ?? measurement.address).replace(/[^a-zA-Z0-9]/g, "-")}.pdf`;
   doc.save(filename);
 }
 
 export async function generatePDFBase64(measurement: Measurement, breakdown: RoofingBreakdown): Promise<string> {
-  const doc = await buildPDF(measurement, breakdown);
+  const company = await fetchCompanySettings();
+  const doc = await buildPDF(measurement, breakdown, company);
   return doc.output("datauristring").split(",")[1];
 }

@@ -2,22 +2,20 @@ import { useState, useEffect, useRef } from "react";
 import {
   Loader2, CheckCircle2, XCircle, FileDown, BookOpen,
   Home, AlertTriangle, RefreshCw, Info, MapPin, ChevronDown, ChevronUp,
+  Pencil, RotateCcw, ClipboardList,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { generatePDFBase64 } from "@/lib/pdf-generator";
 import type { Measurement, RoofingBreakdown } from "@shared/schema";
 
 type Stage = "measuring" | "done" | "error";
 type WasteFactor = 0.10 | 0.15;
-
 interface PitchEntry { side: string; pitch: number }
 
 interface MeasureResponse extends Measurement {
-  complexity?: {
-    isComplex: boolean;
-    suggestedWaste: number;
-    reason: string;
-  };
+  complexity?: { isComplex: boolean; suggestedWaste: number; reason: string };
   cached?: boolean;
 }
 
@@ -29,12 +27,20 @@ export default function EmbedPage() {
 
   const [wasteFactor, setWasteFactor] = useState<WasteFactor>(0.10);
   const [recalculating, setRecalculating] = useState(false);
-
   const [posting, setPosting] = useState(false);
   const [posted, setPosted] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [remeasuring, setRemeasuring] = useState(false);
+  const [quotingStatus, setQuotingStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
+  const [quoteError, setQuoteError] = useState("");
+
   const [showPitch, setShowPitch] = useState(false);
+  const [showOverride, setShowOverride] = useState(false);
+  const [overrideSqFt, setOverrideSqFt] = useState("");
+  const [overrideRidgeHip, setOverrideRidgeHip] = useState("");
+  const [overrideDripEdge, setOverrideDripEdge] = useState("");
+  const [overriding, setOverriding] = useState(false);
+  const [isOverridden, setIsOverridden] = useState(false);
 
   const didMeasure = useRef(false);
 
@@ -53,6 +59,7 @@ export default function EmbedPage() {
     }
     if (forceRemeasure) setRemeasuring(true);
     else setStage("measuring");
+    setIsOverridden(false);
 
     fetch("/api/sm8/measure", {
       method: "POST",
@@ -102,6 +109,50 @@ export default function EmbedPage() {
     handleRecalculate(val);
   }
 
+  async function handleApplyOverride() {
+    if (!token || !measurement) return;
+    setOverriding(true);
+    try {
+      const overrides: Record<string, number> = {};
+      const sqFtVal = parseFloat(overrideSqFt);
+      const ridgeVal = parseFloat(overrideRidgeHip);
+      const dripVal = parseFloat(overrideDripEdge);
+      if (!isNaN(sqFtVal) && sqFtVal > 0) overrides.totalSqFt = sqFtVal;
+      if (!isNaN(ridgeVal) && ridgeVal >= 0) overrides.ridgeHipLinFt = ridgeVal;
+      if (!isNaN(dripVal) && dripVal >= 0) overrides.dripEdgeLinFt = dripVal;
+
+      if (Object.keys(overrides).length === 0) return;
+
+      const r = await fetch("/api/sm8/override", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, overrides }),
+      });
+      if (!r.ok) {
+        const j = await r.json().catch(() => ({}));
+        throw new Error((j as { message?: string }).message ?? "Override failed");
+      }
+      const updated = await r.json() as Measurement;
+      setMeasurement((prev) => prev ? { ...prev, ...updated } : prev);
+      setIsOverridden(true);
+      setShowOverride(false);
+    } catch (e: unknown) {
+      alert(e instanceof Error ? e.message : "Override failed");
+    } finally {
+      setOverriding(false);
+    }
+  }
+
+  function openOverride() {
+    if (measurement) {
+      const bd = measurement.roofingBreakdown as RoofingBreakdown | undefined;
+      setOverrideSqFt(String(measurement.totalSqFt));
+      setOverrideRidgeHip(String(bd?.ridgeHipLinFt ?? ""));
+      setOverrideDripEdge(String(bd?.dripEdgeLinFt ?? ""));
+    }
+    setShowOverride(true);
+  }
+
   const breakdown = measurement?.roofingBreakdown as RoofingBreakdown | undefined;
   const pitchData = measurement?.pitchData as PitchEntry[] | undefined;
 
@@ -143,6 +194,27 @@ export default function EmbedPage() {
     }
   }
 
+  async function handleCreateQuote() {
+    if (!token) return;
+    setQuotingStatus("loading");
+    setQuoteError("");
+    try {
+      const r = await fetch("/api/sm8/quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      });
+      if (!r.ok) {
+        const j = await r.json().catch(() => ({ message: "Failed" }));
+        throw new Error((j as { message?: string }).message ?? "Failed to create quote");
+      }
+      setQuotingStatus("done");
+    } catch (e: unknown) {
+      setQuoteError(e instanceof Error ? e.message : "Failed to create quote");
+      setQuotingStatus("error");
+    }
+  }
+
   return (
     <div className="min-h-screen bg-background p-3">
       <div className="w-full max-w-sm mx-auto space-y-3">
@@ -168,20 +240,18 @@ export default function EmbedPage() {
           )}
         </div>
 
-        {/* Measuring state */}
+        {/* Measuring */}
         {stage === "measuring" && (
           <div className="rounded-xl border bg-card p-8 flex flex-col items-center gap-4 text-center shadow-sm">
             <Loader2 className="w-10 h-10 text-primary animate-spin" />
             <div>
               <p className="font-semibold">Measuring roof…</p>
-              <p className="text-sm text-muted-foreground mt-1">
-                Pulling satellite data. This takes a few seconds.
-              </p>
+              <p className="text-sm text-muted-foreground mt-1">Pulling satellite data. This takes a few seconds.</p>
             </div>
           </div>
         )}
 
-        {/* Error state */}
+        {/* Error */}
         {stage === "error" && (
           <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-6 flex flex-col items-center gap-3 text-center shadow-sm">
             <XCircle className="w-10 h-10 text-destructive" />
@@ -195,11 +265,10 @@ export default function EmbedPage() {
         {/* Results */}
         {stage === "done" && measurement && breakdown && (
           <>
-            {/* Address + satellite image */}
+            {/* Satellite image + address */}
             <div className="rounded-xl border bg-card overflow-hidden shadow-sm">
-              {/* Satellite map */}
               {measurement.diagramUrl && (
-                <div className="relative w-full bg-muted" style={{ paddingBottom: "52%" }}>
+                <div className="relative w-full bg-muted" style={{ paddingBottom: "50%" }}>
                   <img
                     src={measurement.diagramUrl}
                     alt="Satellite view of property"
@@ -208,7 +277,7 @@ export default function EmbedPage() {
                     data-testid="img-satellite"
                   />
                   <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/60 to-transparent px-3 py-2">
-                    <p className="text-white text-[10px] font-medium opacity-80 flex items-center gap-1">
+                    <p className="text-white text-[10px] font-medium flex items-center gap-1">
                       <MapPin className="w-2.5 h-2.5" />
                       Satellite view · Confirm this is the correct property
                     </p>
@@ -216,20 +285,26 @@ export default function EmbedPage() {
                 </div>
               )}
 
-              {/* Address row */}
               <div className="px-3 py-2.5">
                 <div className="flex items-start gap-2">
                   <CheckCircle2 className="w-4 h-4 text-green-500 shrink-0 mt-0.5" />
                   <div className="min-w-0">
                     <p className="text-sm font-semibold leading-tight truncate">{measurement.address}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {measurement.totalSqFt.toLocaleString()} sq ft total roof area
-                      {measurement.cached && " · Previously measured"}
-                    </p>
+                    <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                      <p className="text-xs text-muted-foreground">
+                        {measurement.totalSqFt.toLocaleString()} sq ft
+                        {measurement.cached && " · Previously measured"}
+                      </p>
+                      {isOverridden && (
+                        <span className="text-[9px] font-medium bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 rounded px-1.5 py-0.5">
+                          Manually adjusted
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
 
-                {/* Pitch data accordion */}
+                {/* Pitch accordion */}
                 {pitchData && pitchData.length > 0 && (
                   <div className="mt-2">
                     <button
@@ -255,7 +330,87 @@ export default function EmbedPage() {
               </div>
             </div>
 
-            {/* Waste factor selector */}
+            {/* Manual override */}
+            <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
+              <button
+                className="w-full flex items-center justify-between px-3 py-2.5 text-left hover:bg-muted/30 transition-colors"
+                onClick={() => showOverride ? setShowOverride(false) : openOverride()}
+                data-testid="button-toggle-override"
+              >
+                <div className="flex items-center gap-2">
+                  <Pencil className="w-3.5 h-3.5 text-muted-foreground" />
+                  <span className="text-xs font-semibold text-muted-foreground">Manually adjust measurements</span>
+                </div>
+                {showOverride ? <ChevronUp className="w-3.5 h-3.5 text-muted-foreground" /> : <ChevronDown className="w-3.5 h-3.5 text-muted-foreground" />}
+              </button>
+
+              {showOverride && (
+                <div className="px-3 pb-3 border-t pt-3 space-y-3">
+                  <p className="text-[10px] text-muted-foreground">Override satellite values if measurements look incorrect. Leave blank to keep the satellite value.</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="space-y-1">
+                      <Label className="text-[10px]">Sq Ft</Label>
+                      <Input
+                        type="number"
+                        value={overrideSqFt}
+                        onChange={(e) => setOverrideSqFt(e.target.value)}
+                        className="h-8 text-xs"
+                        min="1"
+                        data-testid="input-override-sqft"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-[10px]">Ridge+Hip (lin ft)</Label>
+                      <Input
+                        type="number"
+                        value={overrideRidgeHip}
+                        onChange={(e) => setOverrideRidgeHip(e.target.value)}
+                        className="h-8 text-xs"
+                        min="0"
+                        data-testid="input-override-ridgehip"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-[10px]">Drip Edge (lin ft)</Label>
+                      <Input
+                        type="number"
+                        value={overrideDripEdge}
+                        onChange={(e) => setOverrideDripEdge(e.target.value)}
+                        className="h-8 text-xs"
+                        min="0"
+                        data-testid="input-override-drip"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      className="h-7 text-xs flex-1"
+                      onClick={handleApplyOverride}
+                      disabled={overriding}
+                      data-testid="button-apply-override"
+                    >
+                      {overriding ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : null}
+                      Apply Overrides
+                    </Button>
+                    {isOverridden && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs"
+                        onClick={() => triggerMeasure(true)}
+                        data-testid="button-restore-satellite"
+                      >
+                        <RotateCcw className="w-3 h-3 mr-1" />
+                        Restore Satellite
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Waste factor */}
             <div className="rounded-xl border bg-card p-3 shadow-sm space-y-2">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Waste Factor</p>
@@ -273,9 +428,7 @@ export default function EmbedPage() {
                     onClick={() => changeWaste(val)}
                     data-testid={`button-waste-${val === 0.10 ? "10" : "15"}`}
                     className={`rounded-lg border px-3 py-2 text-left transition-all ${
-                      wasteFactor === val
-                        ? "border-primary bg-primary/5 ring-1 ring-primary"
-                        : "border-border hover:border-primary/50"
+                      wasteFactor === val ? "border-primary bg-primary/5 ring-1 ring-primary" : "border-border hover:border-primary/50"
                     } ${recalculating ? "opacity-50 pointer-events-none" : ""}`}
                   >
                     <p className="text-xs font-semibold">{val === 0.10 ? "Standard" : "Hip / Complex"}</p>
@@ -288,46 +441,19 @@ export default function EmbedPage() {
               </div>
             </div>
 
-            {/* Quote Summary */}
+            {/* Quote summary */}
             <div className="rounded-xl border bg-card p-3 shadow-sm">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2.5">Quote Summary</p>
               <div className="grid grid-cols-2 gap-1.5">
-                <QuoteMetric
-                  label="Shingles (incl. waste)"
-                  value={breakdown.shingleSquaresWithWaste}
-                  unit="sq"
-                  highlight
-                />
-                <QuoteMetric
-                  label="Ridge & Hip Cap"
-                  value={breakdown.ridgeHipLinFt}
-                  unit="lin ft"
-                />
-                <QuoteMetric
-                  label="Drip Edge"
-                  value={breakdown.dripEdgeLinFt}
-                  unit="lin ft"
-                />
-                <QuoteMetric
-                  label="Starter Shingles"
-                  value={breakdown.starterLinFt}
-                  unit="lin ft"
-                  sub={`${breakdown.starterBundles} bundles`}
-                />
-                <QuoteMetric
-                  label="Underlayment"
-                  value={breakdown.shingleSquares}
-                  unit="sq"
-                />
+                <QuoteMetric label="Shingles (incl. waste)" value={breakdown.shingleSquaresWithWaste} unit="sq" highlight />
+                <QuoteMetric label="Ridge & Hip Cap" value={breakdown.ridgeHipLinFt} unit="lin ft" />
+                <QuoteMetric label="Drip Edge" value={breakdown.dripEdgeLinFt} unit="lin ft" />
+                <QuoteMetric label="Starter Shingles" value={breakdown.starterLinFt} unit="lin ft" sub={`${breakdown.starterBundles} bundles`} />
+                <QuoteMetric label="Underlayment" value={breakdown.shingleSquares} unit="sq" />
                 {breakdown.stepFlashingLinFt > 0 && (
-                  <QuoteMetric
-                    label="Step Flashing"
-                    value={breakdown.stepFlashingLinFt}
-                    unit="lin ft"
-                  />
+                  <QuoteMetric label="Step Flashing" value={breakdown.stepFlashingLinFt} unit="lin ft" />
                 )}
               </div>
-
               {Array.isArray(breakdown.pipeBoots) && breakdown.pipeBoots.length > 0 && (
                 <div className="mt-2 pt-2 border-t">
                   <p className="text-[10px] font-medium text-muted-foreground">
@@ -356,15 +482,33 @@ export default function EmbedPage() {
                   Quote PDF posted to job diary
                 </div>
               ) : (
-                <Button
-                  onClick={handlePostDiary}
-                  disabled={posting}
-                  className="w-full"
-                  data-testid="button-post-diary"
-                >
+                <Button onClick={handlePostDiary} disabled={posting} variant="outline" className="w-full" data-testid="button-post-diary">
                   {posting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <BookOpen className="w-4 h-4 mr-2" />}
                   {posting ? "Posting…" : "Post to Job Diary"}
                 </Button>
+              )}
+
+              {/* Create SM8 Quote */}
+              {quotingStatus === "done" ? (
+                <div className="flex items-center justify-center gap-2 rounded-lg border border-green-300 bg-green-50 dark:bg-green-950/30 px-4 py-2.5 text-sm text-green-700 dark:text-green-400">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  Quote created in ServiceM8
+                </div>
+              ) : (
+                <Button
+                  onClick={handleCreateQuote}
+                  disabled={quotingStatus === "loading"}
+                  className="w-full"
+                  data-testid="button-create-quote"
+                >
+                  {quotingStatus === "loading"
+                    ? <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    : <ClipboardList className="w-4 h-4 mr-2" />}
+                  {quotingStatus === "loading" ? "Creating Quote…" : "Create Quote in ServiceM8"}
+                </Button>
+              )}
+              {quotingStatus === "error" && quoteError && (
+                <p className="text-[10px] text-destructive text-center">{quoteError}</p>
               )}
             </div>
 
@@ -380,14 +524,8 @@ export default function EmbedPage() {
   );
 }
 
-function QuoteMetric({
-  label, value, unit, sub, highlight,
-}: {
-  label: string;
-  value: number;
-  unit: string;
-  sub?: string;
-  highlight?: boolean;
+function QuoteMetric({ label, value, unit, sub, highlight }: {
+  label: string; value: number; unit: string; sub?: string; highlight?: boolean;
 }) {
   return (
     <div className={`rounded-md px-2.5 py-2 ${highlight ? "bg-primary/8 border border-primary/20" : "bg-muted/40"}`}>
