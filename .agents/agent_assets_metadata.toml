@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "kajcp7PBgw4r8vCaeojIw"
+uri = "file://attached_assets/generated_videos/roofm8-demo.mp4"
+type = "video"
+title = "RoofM8 Concept Demo Video"
