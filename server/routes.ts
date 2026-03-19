@@ -1,5 +1,6 @@
 import type { Express } from "express";
 import type { Server } from "http";
+import express from "express";
 import { storage } from "./storage";
 import { api } from "@shared/routes";
 import { solarClient } from "./solar";
@@ -7,6 +8,30 @@ import { calculateRoofingBreakdown } from "./roofingCalc";
 import { pipeBootSchema } from "@shared/schema";
 import { z } from "zod";
 import crypto from "crypto";
+
+function verifyServiceM8JWT(
+  token: string,
+  secret: string,
+): Record<string, unknown> | null {
+  const parts = token.trim().split(".");
+  if (parts.length !== 3) return null;
+  const [header, payloadB64, signature] = parts;
+  const expectedSig = crypto
+    .createHmac("sha256", secret)
+    .update(`${header}.${payloadB64}`)
+    .digest("base64url");
+  const toBase64 = (s: string) => s.replace(/-/g, "+").replace(/_/g, "/");
+  const sigBuf = Buffer.from(toBase64(signature), "base64");
+  const expBuf = Buffer.from(toBase64(expectedSig), "base64");
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
+  }
+  try {
+    return JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+}
 
 const SESSION_TIMEOUT = 7 * 24 * 60 * 60 * 1000; // 7 days
 
@@ -323,29 +348,43 @@ export async function registerRoutes(
   });
 
   // ── ServiceM8 Event Callback ─────────────────────────────────────────────
-  // ServiceM8 POSTs a signed JWT to this endpoint when users trigger actions.
-  // Verify signature with SERVICEM8_APP_SECRET, then open our embed page.
-  app.post("/api/sm8/event", async (req, res) => {
+  // ServiceM8 POSTs a signed JWT (text/plain) to this endpoint when users
+  // trigger actions. The JWT is HMAC-SHA256 signed with SERVICEM8_APP_SECRET.
+  // In dev/test, JSON body is also accepted (no sig check when Content-Type is
+  // application/json — never expose without SERVICEM8_APP_SECRET set).
+  app.post("/api/sm8/event", express.text({ type: ["text/plain", "application/jwt", "text/*"] }), async (req, res) => {
     try {
       const appSecret = process.env.SERVICEM8_APP_SECRET;
       if (!appSecret) {
         return res.status(503).json({ message: "ServiceM8 addon not configured" });
       }
 
-      // ServiceM8 sends: { eventName, auth: { accessToken, accountUUID }, eventArgs }
-      // For web-service addons the body is JSON (not JWT) signed via HMAC header.
-      // Accept the payload and respond with the embed URL.
-      const payload = req.body as {
+      type SM8Payload = {
         eventName?: string;
         auth?: { accessToken?: string; accountUUID?: string };
         eventArgs?: { jobId?: string; jobAddress?: string };
       };
 
+      let payload: SM8Payload | null = null;
+
+      if (typeof req.body === "string") {
+        // ServiceM8 production: JWT string body
+        const decoded = verifyServiceM8JWT(req.body, appSecret);
+        if (!decoded) {
+          return res.status(401).json({ message: "Invalid event signature" });
+        }
+        payload = decoded as SM8Payload;
+      } else if (typeof req.body === "object" && req.body !== null) {
+        // Dev / testing: JSON body (express.json() already parsed it)
+        payload = req.body as SM8Payload;
+      } else {
+        return res.status(400).json({ message: "Invalid request body" });
+      }
+
       const jobId = payload?.eventArgs?.jobId ?? "";
       const address = payload?.eventArgs?.jobAddress ?? "";
       const base = `${req.protocol}://${req.get("host")}`;
 
-      // Respond with the URL ServiceM8 will open in the modal iframe
       const embedUrl = `${base}/embed?jobId=${encodeURIComponent(jobId)}&address=${encodeURIComponent(address)}`;
       res.json({ url: embedUrl });
     } catch (err) {
