@@ -36,3 +36,9 @@ id = "VW2MywvRov3d9pboHHBSH"
 uri = "file://attached_assets/generated_images/roofm8-team-office.png"
 type = "image"
 title = "Team Reviewing Dashboard in Office"
+
+[[outputs]]
+id = "vDWyT9dCqzwcI7bXrbJpL"
+uri = "file://attached_assets/roofm8-manifest.json"
+type = "unspecified"
+title = "RoofM8 Manifest (roofm8-manifest.json)"

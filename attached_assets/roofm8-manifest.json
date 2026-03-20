@@ -1,0 +1,21 @@
+{
+  "name": "RoofM8",
+  "version": "1.0",
+  "iconURL": "https://d5d27eac-b2e0-4bce-a9ad-28960c0c4f94-00-w10znifypcbb.kirk.replit.dev/favicon.png",
+  "supportURL": "https://d5d27eac-b2e0-4bce-a9ad-28960c0c4f94-00-w10znifypcbb.kirk.replit.dev",
+  "supportEmail": "support@roofm8.com",
+  "callbackURL": "https://d5d27eac-b2e0-4bce-a9ad-28960c0c4f94-00-w10znifypcbb.kirk.replit.dev/api/sm8/event",
+  "oauth": {
+    "scope": "read_jobs read_job_notes create_job_notes read_attachments create_attachments manage_quotes"
+  },
+  "actions": [
+    {
+      "name": "Measure Roof",
+      "type": "online",
+      "entity": "job",
+      "iconURL": "https://d5d27eac-b2e0-4bce-a9ad-28960c0c4f94-00-w10znifypcbb.kirk.replit.dev/favicon.png",
+      "event": "measure_roof",
+      "location": "modal"
+    }
+  ]
+}
