@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, timestamp, jsonb, real } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, timestamp, jsonb, real, bigint } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -89,3 +89,21 @@ export type CreateMeasurementRequest = {
   address: string;
   jobId?: string;
 };
+
+// ── Auth sessions table ────────────────────────────────────────────────────
+export const authSessions = pgTable("auth_sessions", {
+  id: text("id").primaryKey(),
+  userId: integer("user_id").notNull(),
+  expiresAt: bigint("expires_at", { mode: "number" }).notNull(),
+});
+
+// ── Addon sessions table ───────────────────────────────────────────────────
+export const addonSessions = pgTable("addon_sessions", {
+  token: text("token").primaryKey(),
+  jobId: text("job_id").notNull(),
+  address: text("address").notNull(),
+  sm8AccessToken: text("sm8_access_token").notNull(),
+  accountUUID: text("account_uuid").notNull(),
+  measurementId: integer("measurement_id"),
+  expiresAt: bigint("expires_at", { mode: "number" }).notNull(),
+});

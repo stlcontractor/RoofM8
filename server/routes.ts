@@ -5,9 +5,11 @@ import { storage } from "./storage";
 import { api } from "@shared/routes";
 import { solarClient } from "./solar";
 import { calculateRoofingBreakdown, detectRoofComplexity } from "./roofingCalc";
-import { pipeBootSchema } from "@shared/schema";
+import { pipeBootSchema, authSessions, addonSessions as addonSessionsTable } from "@shared/schema";
 import { z } from "zod";
 import crypto from "crypto";
+import { db } from "./db";
+import { eq } from "drizzle-orm";
 
 function verifyServiceM8JWT(
   token: string,
@@ -35,7 +37,7 @@ function verifyServiceM8JWT(
 
 // ── Addon Sessions (ServiceM8 embed tokens) ────────────────────────────────
 // Short-lived tokens created from verified ServiceM8 JWT events.
-// Stored in-memory; auto-expire after 1 hour.
+// Stored in PostgreSQL; auto-expire after 1 hour.
 const ADDON_SESSION_TIMEOUT = 60 * 60 * 1000; // 1 hour
 
 interface AddonSession {
@@ -43,19 +45,19 @@ interface AddonSession {
   address: string;
   sm8AccessToken: string;
   accountUUID: string;
-  measurementId?: number; // set once measurement is complete
+  measurementId?: number;
   expiresAt: number;
 }
-const addonSessions = new Map<string, AddonSession>();
 
-function createAddonSession(
+async function createAddonSession(
   jobId: string,
   address: string,
   sm8AccessToken: string,
   accountUUID: string,
-): string {
+): Promise<string> {
   const token = crypto.randomBytes(24).toString("hex");
-  addonSessions.set(token, {
+  await db.insert(addonSessionsTable).values({
+    token,
     jobId,
     address,
     sm8AccessToken,
@@ -65,39 +67,52 @@ function createAddonSession(
   return token;
 }
 
-function getAddonSession(token: string): AddonSession | null {
-  const session = addonSessions.get(token);
-  if (!session) return null;
-  if (Date.now() > session.expiresAt) {
-    addonSessions.delete(token);
+async function getAddonSession(token: string): Promise<AddonSession | null> {
+  const [row] = await db.select().from(addonSessionsTable).where(eq(addonSessionsTable.token, token));
+  if (!row) return null;
+  if (Date.now() > row.expiresAt) {
+    await db.delete(addonSessionsTable).where(eq(addonSessionsTable.token, token));
     return null;
   }
-  return session;
+  return {
+    jobId: row.jobId,
+    address: row.address,
+    sm8AccessToken: row.sm8AccessToken,
+    accountUUID: row.accountUUID,
+    measurementId: row.measurementId ?? undefined,
+    expiresAt: row.expiresAt,
+  };
+}
+
+async function updateAddonSessionMeasurement(token: string, measurementId: number): Promise<void> {
+  await db.update(addonSessionsTable).set({ measurementId }).where(eq(addonSessionsTable.token, token));
 }
 
 // ── Auth Sessions ──────────────────────────────────────────────────────────
 const SESSION_TIMEOUT = 7 * 24 * 60 * 60 * 1000; // 7 days
 
-const sessions = new Map<string, { userId: number; createdAt: number }>();
-
-function createSession(userId: number): string {
+async function createSession(userId: number): Promise<string> {
   const sessionId = crypto.randomBytes(32).toString('hex');
-  sessions.set(sessionId, { userId, createdAt: Date.now() });
+  await db.insert(authSessions).values({
+    id: sessionId,
+    userId,
+    expiresAt: Date.now() + SESSION_TIMEOUT,
+  });
   return sessionId;
 }
 
-function getSessionUser(sessionId: string): number | null {
-  const session = sessions.get(sessionId);
-  if (!session) return null;
-  if (Date.now() - session.createdAt > SESSION_TIMEOUT) {
-    sessions.delete(sessionId);
+async function getSessionUser(sessionId: string): Promise<number | null> {
+  const [row] = await db.select().from(authSessions).where(eq(authSessions.id, sessionId));
+  if (!row) return null;
+  if (Date.now() > row.expiresAt) {
+    await db.delete(authSessions).where(eq(authSessions.id, sessionId));
     return null;
   }
-  return session.userId;
+  return row.userId;
 }
 
-function deleteSession(sessionId: string): void {
-  sessions.delete(sessionId);
+async function deleteSession(sessionId: string): Promise<void> {
+  await db.delete(authSessions).where(eq(authSessions.id, sessionId));
 }
 
 function hashPassword(password: string): string {
@@ -123,7 +138,7 @@ export async function registerRoutes(
         return res.status(401).json({ message: "Invalid email or password" });
       }
 
-      const sessionId = createSession(user.id);
+      const sessionId = await createSession(user.id);
       res.cookie("session", sessionId, { httpOnly: true, maxAge: SESSION_TIMEOUT });
       res.json(sanitizeUser(user as unknown as Record<string, unknown>));
     } catch (err) {
@@ -140,7 +155,7 @@ export async function registerRoutes(
       return res.json(null);
     }
 
-    const userId = getSessionUser(sessionId);
+    const userId = await getSessionUser(sessionId);
     if (!userId) {
       return res.json(null);
     }
@@ -149,10 +164,10 @@ export async function registerRoutes(
     res.json(user ? sanitizeUser(user as unknown as Record<string, unknown>) : null);
   });
 
-  app.post(api.auth.logout.path, (req, res) => {
+  app.post(api.auth.logout.path, async (req, res) => {
     const sessionId = req.cookies.session;
     if (sessionId) {
-      deleteSession(sessionId);
+      await deleteSession(sessionId);
     }
     res.clearCookie("session");
     res.json({ message: "Logged out successfully" });
@@ -160,7 +175,7 @@ export async function registerRoutes(
 
   app.get(api.measurements.list.path, async (req, res) => {
     const sessionId = req.cookies.session;
-    const userId = sessionId ? getSessionUser(sessionId) : null;
+    const userId = sessionId ? await getSessionUser(sessionId) : null;
     
     if (!userId) {
       return res.status(401).json({ message: "Unauthorized" });
@@ -177,7 +192,7 @@ export async function registerRoutes(
 
   app.get(api.measurements.get.path, async (req, res) => {
     const sessionId = req.cookies.session;
-    const userId = sessionId ? getSessionUser(sessionId) : null;
+    const userId = sessionId ? await getSessionUser(sessionId) : null;
     
     if (!userId) {
       return res.status(401).json({ message: "Unauthorized" });
@@ -201,7 +216,7 @@ export async function registerRoutes(
 
   app.post(api.measurements.create.path, async (req, res) => {
     const sessionId = req.cookies.session;
-    const userId = sessionId ? getSessionUser(sessionId) : null;
+    const userId = sessionId ? await getSessionUser(sessionId) : null;
     
     if (!userId) {
       return res.status(401).json({ message: "Unauthorized" });
@@ -253,7 +268,7 @@ export async function registerRoutes(
 
   app.patch("/api/measurements/:id/pipe-boots", async (req, res) => {
     const sessionId = req.cookies.session;
-    const userId = sessionId ? getSessionUser(sessionId) : null;
+    const userId = sessionId ? await getSessionUser(sessionId) : null;
     
     if (!userId) {
       return res.status(401).json({ message: "Unauthorized" });
@@ -286,7 +301,7 @@ export async function registerRoutes(
 
   app.post("/api/measurements/:id/post-diary", async (req, res) => {
     const sessionId = req.cookies.session;
-    const userId = sessionId ? getSessionUser(sessionId) : null;
+    const userId = sessionId ? await getSessionUser(sessionId) : null;
     
     if (!userId) {
       return res.status(401).json({ message: "Unauthorized" });
@@ -366,7 +381,7 @@ export async function registerRoutes(
   // ── User Management API (Admin) ──────────────────────────────────────────
   app.get("/api/admin/users", async (req, res) => {
     const sessionId = req.cookies.session;
-    const userId = sessionId ? getSessionUser(sessionId) : null;
+    const userId = sessionId ? await getSessionUser(sessionId) : null;
     if (!userId) return res.status(401).json({ message: "Unauthorized" });
     const user = await storage.getUserById(userId);
     if (!user || !user.isAdmin) return res.status(403).json({ message: "Admin access required" });
@@ -376,7 +391,7 @@ export async function registerRoutes(
 
   app.post("/api/admin/users", async (req, res) => {
     const sessionId = req.cookies.session;
-    const userId = sessionId ? getSessionUser(sessionId) : null;
+    const userId = sessionId ? await getSessionUser(sessionId) : null;
     if (!userId) return res.status(401).json({ message: "Unauthorized" });
     const admin = await storage.getUserById(userId);
     if (!admin || !admin.isAdmin) return res.status(403).json({ message: "Admin access required" });
@@ -406,7 +421,7 @@ export async function registerRoutes(
 
   app.patch("/api/admin/users/:id", async (req, res) => {
     const sessionId = req.cookies.session;
-    const userId = sessionId ? getSessionUser(sessionId) : null;
+    const userId = sessionId ? await getSessionUser(sessionId) : null;
     if (!userId) return res.status(401).json({ message: "Unauthorized" });
     const admin = await storage.getUserById(userId);
     if (!admin || !admin.isAdmin) return res.status(403).json({ message: "Admin access required" });
@@ -435,7 +450,7 @@ export async function registerRoutes(
 
   app.delete("/api/admin/users/:id", async (req, res) => {
     const sessionId = req.cookies.session;
-    const userId = sessionId ? getSessionUser(sessionId) : null;
+    const userId = sessionId ? await getSessionUser(sessionId) : null;
     if (!userId) return res.status(401).json({ message: "Unauthorized" });
     const admin = await storage.getUserById(userId);
     if (!admin || !admin.isAdmin) return res.status(403).json({ message: "Admin access required" });
@@ -515,7 +530,7 @@ export async function registerRoutes(
       const accountUUID = payload?.auth?.accountUUID ?? "";
       const base = `${req.protocol}://${req.get("host")}`;
 
-      const addonToken = createAddonSession(jobId, address, sm8AccessToken, accountUUID);
+      const addonToken = await createAddonSession(jobId, address, sm8AccessToken, accountUUID);
       const embedUrl = `${base}/embed?token=${addonToken}`;
       res.json({ url: embedUrl });
     } catch (err) {
@@ -525,8 +540,8 @@ export async function registerRoutes(
   });
 
   // ── ServiceM8 Addon: Get session info ────────────────────────────────────
-  app.get("/api/sm8/session/:token", (req, res) => {
-    const session = getAddonSession(req.params.token);
+  app.get("/api/sm8/session/:token", async (req, res) => {
+    const session = await getAddonSession(req.params.token);
     if (!session) {
       return res.status(401).json({ message: "Session expired or invalid" });
     }
@@ -543,7 +558,7 @@ export async function registerRoutes(
   // result if the same jobId was already measured.
   app.post("/api/sm8/measure", async (req, res) => {
     const { token } = z.object({ token: z.string() }).parse(req.body);
-    const session = getAddonSession(token);
+    const session = await getAddonSession(token);
     if (!session) {
       return res.status(401).json({ message: "Session expired. Please close this window and try again." });
     }
@@ -563,7 +578,7 @@ export async function registerRoutes(
     if (session.jobId) {
       const byJob = await storage.getMeasurementByJobId(session.jobId);
       if (byJob) {
-        session.measurementId = byJob.id;
+        await updateAddonSessionMeasurement(token, byJob.id);
         const complexity = byJob.roofGeometry
           ? detectRoofComplexity(byJob.roofGeometry as Parameters<typeof detectRoofComplexity>[0])
           : { isComplex: false, suggestedWaste: 0.10, reason: "" };
@@ -591,7 +606,7 @@ export async function registerRoutes(
         wasteFactor: complexity.suggestedWaste,
       });
 
-      session.measurementId = measurement.id;
+      await updateAddonSessionMeasurement(token, measurement.id);
       res.json({ ...measurement, complexity });
     } catch (err) {
       console.error("Addon measure error:", err);
@@ -608,7 +623,7 @@ export async function registerRoutes(
     });
     try {
       const { token, wasteFactor } = schema.parse(req.body);
-      const session = getAddonSession(token);
+      const session = await getAddonSession(token);
       if (!session || !session.measurementId) {
         return res.status(401).json({ message: "Session expired" });
       }
@@ -638,7 +653,7 @@ export async function registerRoutes(
     const schema = z.object({ token: z.string(), pdfBase64: z.string().min(1) });
     const { token, pdfBase64 } = schema.parse(req.body);
 
-    const session = getAddonSession(token);
+    const session = await getAddonSession(token);
     if (!session) {
       return res.status(401).json({ message: "Session expired. Please close this window and try again." });
     }
@@ -693,7 +708,7 @@ export async function registerRoutes(
     const schema = z.object({ token: z.string() });
     const { token } = schema.parse(req.body);
 
-    const session = getAddonSession(token);
+    const session = await getAddonSession(token);
     if (!session) {
       return res.status(401).json({ message: "Session expired. Please close this window and try again." });
     }
@@ -798,7 +813,7 @@ export async function registerRoutes(
 
     try {
       const { token, overrides } = schema.parse(req.body);
-      const session = getAddonSession(token);
+      const session = await getAddonSession(token);
       if (!session || !session.measurementId) {
         return res.status(401).json({ message: "Session expired" });
       }
@@ -852,7 +867,7 @@ export async function registerRoutes(
   // ── Company Settings ──────────────────────────────────────────────────────
   app.get("/api/settings/company", async (req, res) => {
     const sessionId = req.cookies.session;
-    const userId = sessionId ? getSessionUser(sessionId) : null;
+    const userId = sessionId ? await getSessionUser(sessionId) : null;
     if (!userId) return res.status(401).json({ message: "Unauthorized" });
 
     const settings = await storage.getCompanySettings();
@@ -861,7 +876,7 @@ export async function registerRoutes(
 
   app.put("/api/settings/company", async (req, res) => {
     const sessionId = req.cookies.session;
-    const userId = sessionId ? getSessionUser(sessionId) : null;
+    const userId = sessionId ? await getSessionUser(sessionId) : null;
     if (!userId) return res.status(401).json({ message: "Unauthorized" });
     const user = await storage.getUserById(userId);
     if (!user || !user.isAdmin) return res.status(403).json({ message: "Admin access required" });
