@@ -8,6 +8,10 @@ import cookieParser from "cookie-parser";
 const app = express();
 const httpServer = createServer(app);
 
+app.get("/__health", (_req, res) => {
+  res.status(200).send("ok");
+});
+
 declare module "http" {
   interface IncomingMessage {
     rawBody: unknown;
