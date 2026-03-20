@@ -6,3 +6,33 @@ id = "kajcp7PBgw4r8vCaeojIw"
 uri = "file://attached_assets/generated_videos/roofm8-demo.mp4"
 type = "video"
 title = "RoofM8 Concept Demo Video"
+
+[[outputs]]
+id = "SUv_Z4HeDBXrppg6U1iQa"
+uri = "file://attached_assets/generated_images/roofm8-hero-satellite.png"
+type = "image"
+title = "Hero — Satellite Aerial with Measurements"
+
+[[outputs]]
+id = "QfglqdMwhEps1g13MEmRj"
+uri = "file://attached_assets/generated_images/roofm8-contractor-tablet.png"
+type = "image"
+title = "Contractor Using Tablet on Site"
+
+[[outputs]]
+id = "lnQzgsBGrY9QQwGTNqKPo"
+uri = "file://attached_assets/generated_images/roofm8-aerial-overhead.png"
+type = "image"
+title = "Overhead Aerial Roof View"
+
+[[outputs]]
+id = "j_kIvr05Yec7uIDWA7QDR"
+uri = "file://attached_assets/generated_images/roofm8-quote-document.png"
+type = "image"
+title = "Quote Document in Hand"
+
+[[outputs]]
+id = "VW2MywvRov3d9pboHHBSH"
+uri = "file://attached_assets/generated_images/roofm8-team-office.png"
+type = "image"
+title = "Team Reviewing Dashboard in Office"
