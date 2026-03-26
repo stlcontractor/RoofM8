@@ -165,7 +165,7 @@ export default function EmbedPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `RoofM8-${measurement.jobId ?? "report"}.pdf`;
+      a.download = `Skywalk-${measurement.jobId ?? "report"}.pdf`;
       a.click();
       URL.revokeObjectURL(url);
     } catch { /* ignore */ }
@@ -223,7 +223,7 @@ export default function EmbedPage() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <Home className="w-4 h-4 text-primary" />
-            <span className="font-bold text-base tracking-tight">RoofM8</span>
+            <span className="font-bold text-base tracking-tight">Skywalk</span>
           </div>
           {stage === "done" && measurement && (
             <Button

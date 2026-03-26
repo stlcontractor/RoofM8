@@ -52,15 +52,15 @@ async function buildPDF(
 
   const hasCompany = !!(company.companyName);
 
-  // Left: company name (or RoofM8 fallback) + "Roof Quote"
+  // Left: company name (or Skywalk fallback) + "Roof Quote"
   doc.setFontSize(hasCompany ? 20 : 24);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(255, 255, 255);
-  doc.text(hasCompany ? company.companyName! : "RoofM8", margin, 16);
+  doc.text(hasCompany ? company.companyName! : "Skywalk", margin, 16);
 
   doc.setFontSize(10);
   doc.setFont("helvetica", "normal");
-  doc.text(hasCompany ? "Powered by RoofM8" : "Roof Measurement & Materials Quote", margin, 26);
+  doc.text(hasCompany ? "Powered by Skywalk" : "Roof Measurement & Materials Quote", margin, 26);
 
   // Right: company contact info
   const dateStr = new Date().toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric" });
@@ -333,7 +333,7 @@ async function buildPDF(
 export async function generatePDF(measurement: Measurement, breakdown: RoofingBreakdown): Promise<void> {
   const company = await fetchCompanySettings();
   const doc = await buildPDF(measurement, breakdown, company);
-  const filename = `RoofM8-${(measurement.jobId ?? measurement.address).replace(/[^a-zA-Z0-9]/g, "-")}.pdf`;
+  const filename = `Skywalk-${(measurement.jobId ?? measurement.address).replace(/[^a-zA-Z0-9]/g, "-")}.pdf`;
   doc.save(filename);
 }
 

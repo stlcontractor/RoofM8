@@ -48,7 +48,7 @@ export default function LoginPage() {
               <Hexagon className="w-7 h-7 fill-primary/20" />
             </div>
             <div>
-              <h1 className="font-bold text-2xl">RoofM8</h1>
+              <h1 className="font-bold text-2xl">Skywalk</h1>
               <p className="text-xs text-muted-foreground">Automated Roof Measurements</p>
             </div>
           </div>
@@ -99,7 +99,7 @@ export default function LoginPage() {
           </form>
 
           <p className="text-xs text-muted-foreground text-center mt-6">
-            RoofM8 measures roofs using satellite imagery. 10 measurements per tier.
+            Skywalk measures roofs using satellite imagery. 10 measurements per tier.
           </p>
         </CardContent>
       </Card>

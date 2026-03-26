@@ -26,7 +26,7 @@ export function Layout({ children }: { children: ReactNode }) {
             <Hexagon className="w-6 h-6 fill-primary/20" />
           </div>
           <div>
-            <h1 className="font-bold text-lg leading-tight text-foreground">RoofM8</h1>
+            <h1 className="font-bold text-lg leading-tight text-foreground">Skywalk</h1>
             <p className="text-xs text-muted-foreground font-medium">ServiceM8 Integration</p>
           </div>
         </div>

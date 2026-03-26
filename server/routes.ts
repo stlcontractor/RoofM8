@@ -467,11 +467,11 @@ export async function registerRoutes(
   app.get("/manifest.json", (req, res) => {
     const base = `${req.protocol}://${req.get("host")}`;
     const manifest = {
-      name: "RoofM8",
+      name: "Skywalk",
       version: "1.0",
       iconURL: `${base}/favicon.png`,
       supportURL: base,
-      supportEmail: "support@roofm8.com",
+      supportEmail: "support@skywalk.com",
       callbackURL: `${base}/api/sm8/event`,
       oauth: {
         scope: "read_jobs read_job_notes create_job_notes read_attachments create_attachments manage_quotes",
@@ -666,7 +666,7 @@ export async function registerRoutes(
 
     try {
       const pdfBuffer = Buffer.from(pdfBase64, "base64");
-      const filename = `RoofM8-${session.jobId}-${Date.now()}.pdf`;
+      const filename = `Skywalk-${session.jobId}-${Date.now()}.pdf`;
       const boundary = `----FormBoundary${Date.now()}`;
       const fields = [
         { name: "related_object", value: "job" },
@@ -740,7 +740,7 @@ export async function registerRoutes(
         body: JSON.stringify({
           job_uuid: session.jobId,
           status: "Pending",
-          notes: `Roof measurement via RoofM8 satellite data. Total area: ${measurement.totalSqFt.toLocaleString()} sq ft.`,
+          notes: `Roof measurement via Skywalk satellite data. Total area: ${measurement.totalSqFt.toLocaleString()} sq ft.`,
         }),
       });
 

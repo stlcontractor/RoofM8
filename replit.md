@@ -1,7 +1,7 @@
-# RoofM8 - ServiceM8 Roof Measurement Addon
+# Skywalk - ServiceM8 Roof Measurement Addon
 
 ## Project Overview
-RoofM8 is a web-based roof measurement addon for ServiceM8 that uses the Google Solar API to automatically measure properties. It features email/password authentication with per-tier measurement limits (default 10 measurements per subscription tier). It is designed as a ServiceM8 Partner Platform addon with a manifest, event callback, and embeddable job view.
+Skywalk is a web-based roof measurement addon for ServiceM8 that uses the Google Solar API to automatically measure properties. It features email/password authentication with per-tier measurement limits (default 10 measurements per subscription tier). It is designed as a ServiceM8 Partner Platform addon with a manifest, event callback, and embeddable job view.
 
 ## Architecture
 
