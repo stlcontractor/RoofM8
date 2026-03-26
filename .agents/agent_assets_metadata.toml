@@ -42,3 +42,9 @@ id = "vDWyT9dCqzwcI7bXrbJpL"
 uri = "file://attached_assets/roofm8-manifest.json"
 type = "unspecified"
 title = "RoofM8 Manifest — Production (roofm8-manifest.json)"
+
+[[outputs]]
+id = "NZsYs5axZxSxYIrxsDchA"
+uri = "file://manifest.json"
+type = "unspecified"
+title = "RoofM8 ServiceM8 Manifest"

@@ -1,0 +1,21 @@
+{
+  "name": "RoofM8",
+  "version": "1.0",
+  "iconURL": "https://roof-m-8--lgregorybuildin.replit.app/favicon.png",
+  "supportURL": "https://roof-m-8--lgregorybuildin.replit.app",
+  "supportEmail": "support@roofm8.com",
+  "callbackURL": "https://roof-m-8--lgregorybuildin.replit.app/api/sm8/event",
+  "oauth": {
+    "scope": "read_jobs read_job_notes create_job_notes read_attachments create_attachments manage_quotes"
+  },
+  "actions": [
+    {
+      "name": "Measure Roof",
+      "type": "online",
+      "entity": "job",
+      "iconURL": "https://roof-m-8--lgregorybuildin.replit.app/favicon.png",
+      "event": "measure_roof",
+      "location": "modal"
+    }
+  ]
+}
