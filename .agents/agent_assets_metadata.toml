@@ -48,3 +48,21 @@ id = "NZsYs5axZxSxYIrxsDchA"
 uri = "file://manifest.json"
 type = "unspecified"
 title = "RoofM8 ServiceM8 Manifest"
+
+[[outputs]]
+id = "27Yoo0GyqgBvjJYMmZAIn"
+uri = "file://attached_assets/roofm8-icon.png"
+type = "image"
+title = "RoofM8 App Icon"
+
+[[outputs]]
+id = "iD3Ng1L_sOZRL0jNEXeKu"
+uri = "file://attached_assets/roofm8-screenshot-measurement.png"
+type = "image"
+title = "RoofM8 - Roof Measurement View"
+
+[[outputs]]
+id = "V4J3tzhFJ7_uo-oRYBbrx"
+uri = "file://attached_assets/roofm8-screenshot-estimate.png"
+type = "image"
+title = "RoofM8 - Cost Estimate View"
