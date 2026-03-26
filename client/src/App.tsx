@@ -8,6 +8,7 @@ import Dashboard from "@/pages/dashboard";
 import Settings from "@/pages/settings";
 import LoginPage from "@/pages/login";
 import EmbedPage from "@/pages/embed";
+import PrivacyPolicy from "@/pages/privacy";
 import { useAuth } from "@/hooks/use-auth";
 
 function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
@@ -38,6 +39,10 @@ function Router() {
         <Route component={NotFound} />
       </Switch>
     );
+  }
+
+  if (location === "/privacy") {
+    return <PrivacyPolicy />;
   }
 
   // ServiceM8 embed — handles its own auth state
