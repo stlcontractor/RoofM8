@@ -132,8 +132,8 @@ export function MeasurementDetail({ id }: { id: number | null }) {
               <Table>
                 <TableHeader className="bg-secondary/40">
                   <TableRow>
-                    <TableHead className="w-[80px] text-xs font-semibold">Facet</TableHead>
-                    <TableHead className="text-xs font-semibold">Orientation</TableHead>
+                    <TableHead className="text-xs font-semibold">Roof Face</TableHead>
+                    <TableHead className="text-right text-xs font-semibold">Area</TableHead>
                     <TableHead className="text-right text-xs font-semibold">Pitch</TableHead>
                     <TableHead className="text-right text-xs font-semibold">Factor</TableHead>
                   </TableRow>
@@ -141,8 +141,10 @@ export function MeasurementDetail({ id }: { id: number | null }) {
                 <TableBody>
                   {pitchData.map((data: any, idx: number) => (
                     <TableRow key={idx} className="hover:bg-primary/3 transition-colors" data-testid={`row-pitch-${idx}`}>
-                      <TableCell className="font-medium text-sm">Side {idx + 1}</TableCell>
-                      <TableCell className="text-sm">{data.side}</TableCell>
+                      <TableCell className="font-medium text-sm">{data.side}</TableCell>
+                      <TableCell className="text-right text-sm tabular-nums">
+                        {data.areaSqFt != null ? `${data.areaSqFt.toLocaleString()} sq ft` : "—"}
+                      </TableCell>
                       <TableCell className="text-right font-mono text-sm">{data.pitch}°</TableCell>
                       <TableCell className="text-right text-muted-foreground text-sm">
                         {(1 / Math.cos(data.pitch * (Math.PI / 180))).toFixed(2)}x

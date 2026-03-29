@@ -280,6 +280,47 @@ async function buildPDF(
     y += 14;
   }
 
+  // ── Roof Faces breakdown ──────────────────────────────────────────────────
+  const pitchData = measurement.pitchData as Array<{ side: string; pitch: number; areaSqFt?: number }>;
+  if (pitchData && pitchData.length > 0) {
+    checkPage(20 + pitchData.length * 9);
+    doc.setFontSize(12);
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(30, 64, 175);
+    doc.text("Roof Faces", margin, y);
+    doc.setDrawColor(30, 64, 175);
+    doc.setLineWidth(0.5);
+    doc.line(margin, y + 2, margin + contentWidth, y + 2);
+    y += 10;
+
+    doc.setFontSize(8);
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(60, 60, 60);
+    doc.text("Face", margin + 3, y + 2);
+    doc.text("Area", margin + 60, y + 2);
+    doc.text("Pitch", margin + 100, y + 2);
+    doc.text("Factor", margin + 130, y + 2);
+    y += 9;
+
+    doc.setFontSize(9);
+    pitchData.forEach((p, idx) => {
+      checkPage(9);
+      if (idx % 2 === 0) {
+        doc.setFillColor(245, 247, 255);
+        doc.rect(margin, y - 3, contentWidth, 9, "F");
+      }
+      doc.setFont("helvetica", "normal");
+      doc.setTextColor(80, 80, 80);
+      doc.text(p.side, margin + 3, y + 2);
+      doc.text(p.areaSqFt != null ? `${p.areaSqFt.toLocaleString()} sq ft` : "—", margin + 60, y + 2);
+      doc.text(`${p.pitch}°`, margin + 100, y + 2);
+      const factor = (1 / Math.cos(p.pitch * (Math.PI / 180))).toFixed(2);
+      doc.text(`${factor}x`, margin + 130, y + 2);
+      y += 9;
+    });
+    y += 6;
+  }
+
   // ── Roof stats ─────────────────────────────────────────────────────────────
   checkPage(35);
   doc.setFontSize(12);

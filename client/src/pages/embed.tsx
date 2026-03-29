@@ -12,7 +12,7 @@ import type { Measurement, RoofingBreakdown } from "@shared/schema";
 
 type Stage = "measuring" | "done" | "error";
 type WasteFactor = 0.10 | 0.15;
-interface PitchEntry { side: string; pitch: number }
+interface PitchEntry { side: string; pitch: number; areaSqFt?: number }
 
 interface MeasureResponse extends Measurement {
   complexity?: { isComplex: boolean; suggestedWaste: number; reason: string };
@@ -316,11 +316,16 @@ export default function EmbedPage() {
                       {showPitch ? "Hide" : "Show"} pitch per section ({pitchData.length} faces)
                     </button>
                     {showPitch && (
-                      <div className="mt-2 grid grid-cols-2 gap-1">
+                      <div className="mt-2 grid grid-cols-1 gap-1">
                         {pitchData.map((p, i) => (
-                          <div key={i} className="bg-muted/50 rounded px-2 py-1 flex items-center justify-between">
-                            <span className="text-[10px] text-muted-foreground truncate">{p.side}</span>
-                            <span className="text-[10px] font-bold ml-1">{p.pitch}°</span>
+                          <div key={i} className="bg-muted/50 rounded px-2 py-1 flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-medium truncate">{p.side}</span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {p.areaSqFt != null && (
+                                <span className="text-[10px] text-muted-foreground">{p.areaSqFt.toLocaleString()} ft²</span>
+                              )}
+                              <span className="text-[10px] font-bold">{p.pitch}°</span>
+                            </div>
                           </div>
                         ))}
                       </div>

@@ -45,7 +45,7 @@ interface SolarAPIResponse {
 
 export interface MeasurementData {
   totalSqFt: number;
-  pitchData: Array<{ side: string; pitch: number }>;
+  pitchData: Array<{ side: string; pitch: number; areaSqFt?: number }>;
   diagramUrl?: string;
   roofGeometry: RoofGeometry;
   mapCenter?: { lat: number; lng: number };
@@ -130,16 +130,45 @@ export class GoogleSolarClient {
     }
   }
 
+  private azimuthToCompass(azimuth: number): string {
+    const normalized = ((azimuth % 360) + 360) % 360;
+    const directions = [
+      { min: 0, max: 22.5, label: "North" },
+      { min: 22.5, max: 67.5, label: "Northeast" },
+      { min: 67.5, max: 112.5, label: "East" },
+      { min: 112.5, max: 157.5, label: "Southeast" },
+      { min: 157.5, max: 202.5, label: "South" },
+      { min: 202.5, max: 247.5, label: "Southwest" },
+      { min: 247.5, max: 292.5, label: "West" },
+      { min: 292.5, max: 337.5, label: "Northwest" },
+      { min: 337.5, max: 360, label: "North" },
+    ];
+    return directions.find(d => normalized >= d.min && normalized < d.max)?.label ?? "North";
+  }
+
   private processSolarData(data: SolarAPIResponse): MeasurementData {
     const { solarPotential } = data;
 
-    const segments = solarPotential.roofSegmentStats.map((segment, idx) => {
+    const orientationCounts: Record<string, number> = {};
+    const segments = solarPotential.roofSegmentStats.map((segment) => {
       const areaSqFt = Math.round(segment.area.squareMeters * SQ_METERS_TO_SQ_FEET);
+      const azimuth = Math.round(segment.azimuthDegrees);
+      let orientation = segment.orientation || this.azimuthToCompass(azimuth);
+      orientation = orientation.charAt(0).toUpperCase() + orientation.slice(1).toLowerCase();
+      if (orientation === "North_east") orientation = "Northeast";
+      if (orientation === "North_west") orientation = "Northwest";
+      if (orientation === "South_east") orientation = "Southeast";
+      if (orientation === "South_west") orientation = "Southwest";
+
+      orientationCounts[orientation] = (orientationCounts[orientation] || 0) + 1;
+      const count = orientationCounts[orientation];
+      const label = count > 1 ? `${orientation} ${count}` : orientation;
+
       return {
         areaSqFt,
         pitchDegrees: Math.round(segment.pitchDegrees),
-        azimuthDegrees: Math.round(segment.azimuthDegrees),
-        orientation: segment.orientation || `Azimuth ${Math.round(segment.azimuthDegrees)}°`,
+        azimuthDegrees: azimuth,
+        orientation: label,
       };
     });
 
@@ -152,17 +181,10 @@ export class GoogleSolarClient {
 
     const totalSqFt = totalAreaSqFt || Math.round(solarPotential.maxArraySqFt) || 0;
 
-    const pitchMap: { [key: string]: number } = {};
-    solarPotential.roofSegmentStats.forEach((segment) => {
-      const orientation = segment.orientation || `Azimuth ${Math.round(segment.azimuthDegrees)}°`;
-      if (!pitchMap[orientation]) {
-        pitchMap[orientation] = Math.round(segment.pitchDegrees);
-      }
-    });
-
-    const pitchData = Object.entries(pitchMap).map(([side, pitch]) => ({
-      side,
-      pitch,
+    const pitchData = segments.map((seg) => ({
+      side: seg.orientation,
+      pitch: seg.pitchDegrees,
+      areaSqFt: seg.areaSqFt,
     }));
 
     // Build satellite map URL using actual building center coordinates
@@ -215,13 +237,20 @@ export class GoogleSolarClient {
   private getFallbackMeasurement(address: string): MeasurementData {
     console.info("Using fallback measurement data for:", address);
     const totalSqFt = Math.floor(Math.random() * 2000) + 1500;
-    const pitchData = this.getDefaultPitchData();
+    const directions = this.getDefaultPitchData();
+    const perFace = Math.round(totalSqFt / directions.length);
 
-    const segments = pitchData.map((p) => ({
-      areaSqFt: Math.round(totalSqFt / pitchData.length),
+    const segments = directions.map((p) => ({
+      areaSqFt: perFace,
       pitchDegrees: p.pitch,
-      azimuthDegrees: { North: 0, South: 180, East: 90, West: 270 }[p.side] || 0,
+      azimuthDegrees: ({ North: 0, South: 180, East: 90, West: 270 } as Record<string, number>)[p.side] || 0,
       orientation: p.side,
+    }));
+
+    const pitchData = segments.map((s) => ({
+      side: s.orientation,
+      pitch: s.pitchDegrees,
+      areaSqFt: s.areaSqFt,
     }));
 
     const avgDim = Math.sqrt(totalSqFt);
@@ -237,7 +266,7 @@ export class GoogleSolarClient {
         hipLinFt: Math.round(avgDim * 0.8),
         eavePerimeterLinFt: Math.round(avgDim * 3.0),
         wallIntersectionLinFt: Math.round(segments.length * 6),
-        },
+      },
     };
   }
 
