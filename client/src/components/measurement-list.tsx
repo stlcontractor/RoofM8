@@ -1,8 +1,7 @@
 import { format } from "date-fns";
-import { Building2, MapPin, ExternalLink } from "lucide-react";
+import { Building2, MapPin } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { useMeasurements } from "@/hooks/use-measurements";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -25,60 +24,67 @@ export function MeasurementList({ selectedId, onSelect }: MeasurementListProps) 
   }
 
   return (
-    <Card className="shadow-soft border-border/60 flex flex-col h-full">
-      <CardHeader className="pb-3 border-b border-border/40">
-        <CardTitle className="text-lg">Recent Jobs</CardTitle>
+    <Card className="shadow-soft border-border/50 flex flex-col h-full">
+      <CardHeader className="pb-3 border-b border-border/40 py-4">
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-sm font-semibold">Recent Jobs</CardTitle>
+          {measurements && measurements.length > 0 && (
+            <Badge variant="secondary" className="text-[10px] font-medium">{measurements.length}</Badge>
+          )}
+        </div>
       </CardHeader>
       <CardContent className="p-0 flex-1 overflow-hidden">
         <div className="flex flex-col h-full overflow-y-auto">
           {isLoading ? (
-            <div className="p-4 space-y-3">
+            <div className="p-3 space-y-2">
               {[1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-24 w-full rounded-xl" />
+                <Skeleton key={i} className="h-20 w-full rounded-lg" />
               ))}
             </div>
           ) : measurements?.length === 0 ? (
-            <div className="p-8 text-center text-muted-foreground flex flex-col items-center justify-center h-full gap-3">
-              <Building2 className="w-10 h-10 text-muted-foreground/30" />
-              <p>No measurements generated yet.</p>
+            <div className="p-8 text-center text-muted-foreground flex flex-col items-center justify-center h-full gap-2">
+              <Building2 className="w-8 h-8 text-muted-foreground/20" />
+              <p className="text-sm">No measurements yet</p>
+              <p className="text-xs text-muted-foreground/70">Create your first measurement above</p>
             </div>
           ) : (
-            <div className="divide-y divide-border/40">
+            <div className="divide-y divide-border/30">
               {measurements?.map((m) => (
-                <div
+                <button
                   key={m.id}
+                  type="button"
                   onClick={() => onSelect(m.id)}
-                  className={`p-4 cursor-pointer transition-all duration-200 hover:bg-secondary/50 group ${
-                    selectedId === m.id ? "bg-primary/5 border-l-4 border-primary" : "border-l-4 border-transparent"
+                  data-testid={`card-measurement-${m.id}`}
+                  className={`w-full text-left p-3.5 cursor-pointer transition-all duration-150 hover:bg-primary/3 group ${
+                    selectedId === m.id
+                      ? "bg-primary/5 border-l-[3px] border-l-primary"
+                      : "border-l-[3px] border-l-transparent"
                   }`}
                 >
-                  <div className="flex justify-between items-start mb-2">
-                    <Badge variant="outline" className="font-mono text-xs text-muted-foreground">
+                  <div className="flex justify-between items-start mb-1.5">
+                    <Badge variant="outline" className="font-mono text-[10px] text-muted-foreground px-1.5 py-0">
                       {m.jobId || `JOB-${m.id.toString().padStart(4, '0')}`}
                     </Badge>
                     {m.createdAt && (
-                      <span className="text-xs text-muted-foreground">
-                        {format(new Date(m.createdAt), "MMM d, yyyy")}
+                      <span className="text-[10px] text-muted-foreground">
+                        {format(new Date(m.createdAt), "MMM d")}
                       </span>
                     )}
                   </div>
 
-                  <div className="flex items-start gap-2">
-                    <MapPin className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-                    <h4 className="font-medium text-sm leading-tight text-foreground group-hover:text-primary transition-colors">
+                  <div className="flex items-start gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-primary shrink-0 mt-0.5" />
+                    <h4 className="font-medium text-xs leading-tight text-foreground group-hover:text-primary transition-colors line-clamp-2">
                       {m.address}
                     </h4>
                   </div>
 
-                  <div className="mt-3 flex items-center justify-between">
-                    <span className="text-sm font-semibold">
-                      {m.totalSqFt.toLocaleString()} <span className="text-muted-foreground font-normal text-xs">sq ft</span>
+                  <div className="mt-2">
+                    <span className="text-sm font-semibold tabular-nums">
+                      {m.totalSqFt.toLocaleString()} <span className="text-muted-foreground font-normal text-[10px]">sq ft</span>
                     </span>
-                    <Button variant="ghost" size="icon" className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <ExternalLink className="w-3 h-3 text-muted-foreground" />
-                    </Button>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           )}

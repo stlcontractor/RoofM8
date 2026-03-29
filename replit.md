@@ -120,6 +120,14 @@ To register RoofM8 as a ServiceM8 addon:
 - tsx: 4.20.5
 - TypeScript type fix in `client/src/hooks/use-auth.ts`: uses `import type { User }` from `@shared/schema`
 
+## UI Features
+- **Dark mode:** Global ThemeInit component at app root, toggle button in sidebar, persisted to localStorage
+- **Stats bar:** Dashboard shows Total Measured, Area Covered, and Remaining counts
+- **Measurement progress:** Sidebar shows progress bar with color states (normal/warning/limit reached)
+- **Privacy policy:** Public page at /privacy, no login required
+- **Responsive:** Stats bar collapses to single column on mobile, sidebar collapses with hamburger menu
+- **Accessibility:** Semantic buttons for interactive elements, aria-labels on icon buttons, label-input linkage on forms
+
 ## Future Enhancements
 - Integrate with real ServiceM8 marketplace for subscription verification
 - Add admin dashboard for user management and tier configuration

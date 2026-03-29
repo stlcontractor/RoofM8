@@ -35,40 +35,41 @@ export function MeasurementForm({ onSuccess }: { onSuccess?: (id: number) => voi
   };
 
   return (
-    <Card className="shadow-soft border-border/60 overflow-hidden relative">
+    <Card className="shadow-soft border-border/50 overflow-hidden relative">
       {isOutOfMeasurements && (
-        <div className="absolute inset-0 z-20 bg-background/60 backdrop-blur-[2px] flex flex-col items-center justify-center p-6 text-center">
-          <Lock className="w-8 h-8 text-muted-foreground mb-2" />
-          <p className="text-sm font-bold">Measurement Limit Reached</p>
+        <div className="absolute inset-0 z-20 bg-background/70 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center rounded-xl">
+          <Lock className="w-6 h-6 text-muted-foreground mb-2" />
+          <p className="text-sm font-semibold">Measurement Limit Reached</p>
+          <p className="text-xs text-muted-foreground mt-1">Upgrade to continue measuring</p>
         </div>
       )}
-      <div className="absolute top-0 right-0 p-32 bg-primary/5 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none" />
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-xl">
-          <Satellite className="w-5 h-5 text-primary" />
-          Automated Measurement
+      <CardHeader className="pb-2">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Satellite className="w-4 h-4 text-primary" />
+          New Measurement
         </CardTitle>
-        <CardDescription>
-          Measure a property's roof using Google Solar API.
+        <CardDescription className="text-xs">
+          Measure a property using satellite imagery.
         </CardDescription>
       </CardHeader>
       <CardContent>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5 relative z-10">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 relative z-10">
             <FormField
               control={form.control}
               name="address"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Property Address</FormLabel>
+                  <FormLabel className="text-xs">Property Address</FormLabel>
                   <FormControl>
                     <div className="relative">
-                      <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                      <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
                       <Input 
                         placeholder="123 Main St, Springfield, IL" 
-                        className="pl-9 bg-background/50 h-11"
+                        className="pl-9 h-10 text-sm"
                         {...field} 
-                        disabled={isOutOfMeasurements}
+                        disabled={!!isOutOfMeasurements}
+                        data-testid="input-address"
                       />
                     </div>
                   </FormControl>
@@ -82,15 +83,16 @@ export function MeasurementForm({ onSuccess }: { onSuccess?: (id: number) => voi
               name="jobId"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>ServiceM8 Job ID (Optional)</FormLabel>
+                  <FormLabel className="text-xs">ServiceM8 Job ID <span className="text-muted-foreground font-normal">(optional)</span></FormLabel>
                   <FormControl>
                     <div className="relative">
-                      <Briefcase className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                      <Briefcase className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
                       <Input 
                         placeholder="e.g. JOB-4829" 
-                        className="pl-9 bg-background/50 h-11"
+                        className="pl-9 h-10 text-sm"
                         {...field} 
-                        disabled={isOutOfMeasurements}
+                        disabled={!!isOutOfMeasurements}
+                        data-testid="input-job-id"
                       />
                     </div>
                   </FormControl>
@@ -101,17 +103,18 @@ export function MeasurementForm({ onSuccess }: { onSuccess?: (id: number) => voi
 
             <Button 
               type="submit" 
-              className="w-full h-12 text-base shadow-md shadow-primary/20 hover:shadow-lg hover:shadow-primary/30 transition-all duration-300 gap-2"
-              disabled={isPending || isOutOfMeasurements}
+              className="w-full h-10 text-sm font-semibold transition-all duration-200 gap-2"
+              disabled={isPending || !!isOutOfMeasurements}
+              data-testid="button-measure"
             >
               {isPending ? (
                 <>
                   <div className="w-4 h-4 rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground animate-spin" />
-                  Analyzing Property...
+                  Analyzing...
                 </>
               ) : (
                 <>
-                  <Satellite className="w-5 h-5" />
+                  <Satellite className="w-4 h-4" />
                   Measure Roof
                 </>
               )}
