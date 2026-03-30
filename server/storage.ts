@@ -3,10 +3,12 @@ import {
   measurements,
   users,
   companySettings,
+  roofPurchases,
   type Measurement,
   type User,
   type RoofingBreakdown,
   type CompanySettings,
+  type RoofPurchase,
 } from "@shared/schema";
 import { eq } from "drizzle-orm";
 
@@ -31,6 +33,12 @@ export interface IStorage {
   // Company settings
   getCompanySettings(): Promise<CompanySettings | undefined>;
   upsertCompanySettings(settings: Partial<typeof companySettings.$inferInsert>): Promise<CompanySettings>;
+
+  // Roof purchases (public pay-per-pull)
+  createRoofPurchase(purchase: typeof roofPurchases.$inferInsert): Promise<RoofPurchase>;
+  getRoofPurchaseByAccessToken(accessToken: string): Promise<RoofPurchase | undefined>;
+  getRoofPurchaseByStripeSession(sessionId: string): Promise<RoofPurchase | undefined>;
+  updateRoofPurchase(id: number, updates: Partial<typeof roofPurchases.$inferInsert>): Promise<RoofPurchase | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -133,6 +141,27 @@ export class DatabaseStorage implements IStorage {
         .returning();
       return created;
     }
+  }
+
+  // ── Roof purchases ──────────────────────────────────────────────────────
+  async createRoofPurchase(purchase: typeof roofPurchases.$inferInsert): Promise<RoofPurchase> {
+    const [p] = await db.insert(roofPurchases).values(purchase).returning();
+    return p;
+  }
+
+  async getRoofPurchaseByAccessToken(accessToken: string): Promise<RoofPurchase | undefined> {
+    const [p] = await db.select().from(roofPurchases).where(eq(roofPurchases.accessToken, accessToken));
+    return p;
+  }
+
+  async getRoofPurchaseByStripeSession(sessionId: string): Promise<RoofPurchase | undefined> {
+    const [p] = await db.select().from(roofPurchases).where(eq(roofPurchases.stripeSessionId, sessionId));
+    return p;
+  }
+
+  async updateRoofPurchase(id: number, updates: Partial<typeof roofPurchases.$inferInsert>): Promise<RoofPurchase | undefined> {
+    const [p] = await db.update(roofPurchases).set(updates).where(eq(roofPurchases.id, id)).returning();
+    return p;
   }
 }
 

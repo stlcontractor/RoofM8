@@ -905,5 +905,129 @@ export async function registerRoutes(
     res.json(settings ?? { companyName: "", phone: "", abn: "", licenseNumber: "", contactEmail: "" });
   });
 
+  // ── Public Roof Measurement Purchase Flow ──────────────────────────────────
+  // Step 1: Create checkout session — user provides email + address, gets redirected to Stripe
+  app.post("/api/public/checkout", async (req, res) => {
+    const schema = z.object({
+      email: z.string().email(),
+      address: z.string().min(5),
+    });
+
+    try {
+      const { email, address } = schema.parse(req.body);
+      const { getUncachableStripeClient } = await import("./stripeClient");
+      const stripe = await getUncachableStripeClient();
+
+      const accessToken = crypto.randomBytes(24).toString("hex");
+      const domain = process.env.REPLIT_DOMAINS?.split(",")[0];
+      const base = domain ? `https://${domain}` : `${req.protocol}://${req.get("host")}`;
+
+      const session = await stripe.checkout.sessions.create({
+        payment_method_types: ["card"],
+        customer_email: email,
+        line_items: [
+          {
+            price_data: {
+              currency: "usd",
+              unit_amount: 5000,
+              product_data: {
+                name: "Roof Measurement Report",
+                description: `Satellite roof measurement for: ${address}`,
+              },
+            },
+            quantity: 1,
+          },
+        ],
+        mode: "payment",
+        success_url: `${base}/roof/success?token=${accessToken}`,
+        cancel_url: `${base}/roof?cancelled=true`,
+        metadata: {
+          address,
+          accessToken,
+        },
+      });
+
+      await storage.createRoofPurchase({
+        email,
+        address,
+        stripeSessionId: session.id,
+        stripePaymentStatus: "pending",
+        accessToken,
+      });
+
+      res.json({ url: session.url });
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({ message: err.errors[0].message });
+      }
+      console.error("Checkout error:", err);
+      res.status(500).json({ message: "Failed to create checkout session" });
+    }
+  });
+
+  // Step 2: After payment, frontend hits this to get measurement result
+  app.get("/api/public/purchase/:token", async (req, res) => {
+    try {
+      const purchase = await storage.getRoofPurchaseByAccessToken(req.params.token);
+      if (!purchase) {
+        return res.status(404).json({ message: "Purchase not found" });
+      }
+
+      const safePurchase = { email: purchase.email, address: purchase.address, stripePaymentStatus: purchase.stripePaymentStatus };
+
+      if (purchase.stripePaymentStatus === "paid" && purchase.measurementId) {
+        const measurement = await storage.getMeasurement(purchase.measurementId);
+        return res.json({ status: "complete", purchase: safePurchase, measurement });
+      }
+
+      const { getUncachableStripeClient } = await import("./stripeClient");
+      const stripe = await getUncachableStripeClient();
+      const session = await stripe.checkout.sessions.retrieve(purchase.stripeSessionId);
+
+      if (session.payment_status === "paid" && purchase.stripePaymentStatus !== "paid") {
+        await storage.updateRoofPurchase(purchase.id, { stripePaymentStatus: "paid" });
+
+        if (!purchase.measurementId) {
+          const solarData = await solarClient.getSolarMeasurement(purchase.address);
+          const roofingBreakdown = calculateRoofingBreakdown(solarData.roofGeometry);
+          const measurement = await storage.createMeasurement({
+            address: purchase.address,
+            totalSqFt: solarData.totalSqFt,
+            pitchData: solarData.pitchData,
+            diagramUrl: solarData.diagramUrl,
+            roofGeometry: solarData.roofGeometry,
+            roofingBreakdown,
+          });
+          await storage.updateRoofPurchase(purchase.id, { measurementId: measurement.id });
+          return res.json({ status: "complete", purchase: { ...safePurchase, stripePaymentStatus: "paid" }, measurement });
+        }
+
+        const measurement = purchase.measurementId ? await storage.getMeasurement(purchase.measurementId) : null;
+        return res.json({ status: "complete", purchase: { ...safePurchase, stripePaymentStatus: "paid" }, measurement });
+      }
+
+      if (session.payment_status !== "paid") {
+        return res.json({ status: "pending", purchase: safePurchase });
+      }
+
+      return res.json({ status: "pending", purchase: safePurchase });
+    } catch (err) {
+      console.error("Purchase lookup error:", err);
+      res.status(500).json({ message: "Failed to retrieve purchase" });
+    }
+  });
+
+  // Public: Get Stripe publishable key for frontend
+  app.get("/api/public/stripe-key", async (_req, res) => {
+    try {
+      const { getStripePublishableKey } = await import("./stripeClient");
+      const key = await getStripePublishableKey();
+      res.json({ publishableKey: key });
+    } catch {
+      res.status(500).json({ message: "Stripe not configured" });
+    }
+  });
+
   return httpServer;
 }
+

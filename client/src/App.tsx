@@ -10,6 +10,8 @@ import Settings from "@/pages/settings";
 import LoginPage from "@/pages/login";
 import EmbedPage from "@/pages/embed";
 import PrivacyPolicy from "@/pages/privacy";
+import RoofPublic from "@/pages/roof-public";
+import RoofSuccess from "@/pages/roof-success";
 import { useAuth } from "@/hooks/use-auth";
 
 function ThemeInit() {
@@ -56,6 +58,14 @@ function Router() {
 
   if (location === "/privacy") {
     return <PrivacyPolicy />;
+  }
+
+  if (location === "/roof") {
+    return <RoofPublic />;
+  }
+
+  if (location.startsWith("/roof/success")) {
+    return <RoofSuccess />;
   }
 
   // ServiceM8 embed — handles its own auth state

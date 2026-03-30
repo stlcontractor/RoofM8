@@ -128,6 +128,14 @@ To register RoofM8 as a ServiceM8 addon:
 - **Responsive:** Stats bar collapses to single column on mobile, sidebar collapses with hamburger menu
 - **Accessibility:** Semantic buttons for interactive elements, aria-labels on icon buttons, label-input linkage on forms
 
+## Public Roof Measurement (Pay-Per-Pull)
+- **Landing page:** `/roof` — mobile-first public page, no login needed
+- **Flow:** Enter email + address → pay $50 via Stripe checkout → get instant results at `/roof/success`
+- **Stripe integration:** Replit connector-based, webhook handler for payment sync, `stripe-replit-sync` for data management
+- **Database:** `roof_purchases` table tracks email, address, stripe session, payment status, and access token
+- **Access:** Each purchase gets a unique token; results page polls until measurement is ready
+- **Files:** `server/stripeClient.ts`, `server/webhookHandlers.ts`, `scripts/seed-products.ts`, `client/src/pages/roof-public.tsx`, `client/src/pages/roof-success.tsx`
+
 ## Future Enhancements
 - Integrate with real ServiceM8 marketplace for subscription verification
 - Add admin dashboard for user management and tier configuration

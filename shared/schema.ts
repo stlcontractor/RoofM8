@@ -90,6 +90,21 @@ export type CreateMeasurementRequest = {
   jobId?: string;
 };
 
+// ── Roof purchases table (public pay-per-pull) ────────────────────────────
+export const roofPurchases = pgTable("roof_purchases", {
+  id: serial("id").primaryKey(),
+  email: text("email").notNull(),
+  address: text("address").notNull(),
+  stripeSessionId: text("stripe_session_id").notNull(),
+  stripePaymentStatus: text("stripe_payment_status").notNull().default("pending"),
+  measurementId: integer("measurement_id"),
+  accessToken: text("access_token").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export type RoofPurchase = typeof roofPurchases.$inferSelect;
+export const insertRoofPurchaseSchema = createInsertSchema(roofPurchases).omit({ id: true, createdAt: true });
+
 // ── Auth sessions table ────────────────────────────────────────────────────
 export const authSessions = pgTable("auth_sessions", {
   id: text("id").primaryKey(),
