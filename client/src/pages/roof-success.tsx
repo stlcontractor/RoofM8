@@ -25,8 +25,9 @@ export default function RoofSuccess() {
   const token = new URLSearchParams(window.location.search).get("token");
 
   useEffect(() => {
-    document.title = measurement ? `Roof Report — ${measurement.address} — Skywalk` : "Processing — Skywalk";
-  }, [measurement]);
+    const m = result?.measurement;
+    document.title = m ? `Roof Report — ${m.address} — Skywalk` : "Processing — Skywalk";
+  }, [result]);
 
   useEffect(() => {
     if (!token) {
