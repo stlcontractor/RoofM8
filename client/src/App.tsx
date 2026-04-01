@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { Component, useEffect, lazy, Suspense } from "react";
+import type { ErrorInfo, ReactNode } from "react";
 import { Switch, Route, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -10,9 +11,22 @@ import Settings from "@/pages/settings";
 import LoginPage from "@/pages/login";
 import EmbedPage from "@/pages/embed";
 import PrivacyPolicy from "@/pages/privacy";
-import RoofPublic from "@/pages/roof-public";
-import RoofSuccess from "@/pages/roof-success";
 import { useAuth } from "@/hooks/use-auth";
+
+class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) { return { error }; }
+  componentDidCatch(error: Error, info: ErrorInfo) { console.error("React error boundary:", error, info); }
+  render() {
+    if (this.state.error) {
+      return <div style={{ padding: 40, color: "red", fontFamily: "monospace" }}><h1>App Error</h1><pre>{this.state.error.message}</pre><pre>{this.state.error.stack}</pre></div>;
+    }
+    return this.props.children;
+  }
+}
+
+const RoofPublic = lazy(() => import("@/pages/roof-public"));
+const RoofSuccess = lazy(() => import("@/pages/roof-success"));
 
 function ThemeInit() {
   useEffect(() => {
@@ -61,11 +75,11 @@ function Router() {
   }
 
   if (location === "/roof") {
-    return <RoofPublic />;
+    return <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}><RoofPublic /></Suspense>;
   }
 
   if (location.startsWith("/roof/success")) {
-    return <RoofSuccess />;
+    return <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}><RoofSuccess /></Suspense>;
   }
 
   // ServiceM8 embed — handles its own auth state
@@ -95,13 +109,15 @@ function Router() {
 
 function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <ThemeInit />
-        <Router />
-        <Toaster />
-      </TooltipProvider>
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <ThemeInit />
+          <Router />
+          <Toaster />
+        </TooltipProvider>
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 }
 
