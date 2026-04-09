@@ -41,8 +41,10 @@ Skywalk is a web-based roof measurement addon for ServiceM8 that uses the Google
 - **Measurement Tracking:** UI shows `X/10 measurements used` in sidebar
 
 ### Database Schema
-- **users table:** id, email (unique), password (SHA256), isAdmin (0/1), measurementsUsed, measurementsLimit, createdAt, updatedAt
-- **measurements table:** id, address, jobId (optional), totalSqFt, pitchData, diagramUrl, roofGeometry (JSONB), roofingBreakdown (JSONB), wasteFactor, imageryDate (text, nullable — YYYY-MM-DD from Google Solar API), pricingTier, costEstimates (JSONB array), createdAt
+- **users table:** id, email (unique), password (SHA256), isAdmin (0/1), measurementsUsed, measurementsLimit, teamId (nullable FK), teamRole (owner/member), createdAt, updatedAt
+- **teams table:** id, name, ownerId, measurementsUsed, measurementsLimit, createdAt
+- **team_invitations table:** id, teamId, email, token (unique), status (pending/accepted), createdAt
+- **measurements table:** id, userId (nullable), address, jobId (optional), totalSqFt, pitchData, diagramUrl, roofGeometry (JSONB), roofingBreakdown (JSONB), wasteFactor, imageryDate (text, nullable — YYYY-MM-DD from Google Solar API), pricingTier, costEstimates (JSONB array), createdAt
 - **material_prices table:** id, tier (good/better/best), material (shingles/underlayment/etc.), pricePerUnit, updatedAt
 
 ## Google Solar API Integration
@@ -55,13 +57,23 @@ Skywalk is a web-based roof measurement addon for ServiceM8 that uses the Google
   4. Returns totalSqFt and pitchData (roof pitch per side)
 
 ## Measurement Limits & Billing
-- Each subscription tier allows a fixed number of measurement pulls (default 10)
-- Backend tracks `measurementsUsed` and `measurementsLimit` per user
+- Each subscription tier allows a fixed number of measurement pulls (default 10 for individuals, 50 for teams)
+- For team members, limits apply at the team (company) level, not per-user
+- Backend tracks `measurementsUsed` and `measurementsLimit` on both users and teams tables
 - When limit reached:
   - Frontend shows "Measurement Limit Reached" alert
   - Form becomes disabled
   - POST to `/api/measurements` returns 403 with limit message
 - Admin can upgrade users by updating `measurementsLimit` in database
+
+## Team / Company Accounts
+- Users can create a team (company account) and become its owner
+- Owners can invite team members by email via token-based invitations
+- Team members accept invitations using a token in Settings > Team tab
+- All team members' measurements appear in a shared company feed via GET `/api/teams/measurements`
+- Measurement limits apply at the team level (shared quota across all members)
+- Each team member can see their own measurements plus the shared team feed
+- API routes: POST `/api/teams`, GET `/api/teams/mine`, GET `/api/teams/members`, POST `/api/teams/invite`, GET `/api/teams/invitations`, POST `/api/teams/accept-invite`, GET `/api/teams/measurements`
 
 ## Default Test Credentials
 - **Email:** demo@roofm8.com

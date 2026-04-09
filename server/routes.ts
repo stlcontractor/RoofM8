@@ -161,7 +161,16 @@ export async function registerRoutes(
     }
 
     const user = await storage.getUserById(userId);
-    res.json(user ? sanitizeUser(user as unknown as Record<string, unknown>) : null);
+    if (!user) return res.json(null);
+
+    const sanitized = sanitizeUser(user as unknown as Record<string, unknown>);
+    if (user.teamId) {
+      const team = await storage.getTeam(user.teamId);
+      if (team) {
+        (sanitized as Record<string, unknown>).team = team;
+      }
+    }
+    res.json(sanitized);
   });
 
   app.post(api.auth.logout.path, async (req, res) => {
@@ -186,7 +195,17 @@ export async function registerRoutes(
       return res.status(401).json({ message: "User not found" });
     }
 
-    const data = await storage.getMeasurements();
+    if (user.isAdmin) {
+      const data = await storage.getMeasurements();
+      return res.json(data);
+    }
+
+    if (user.teamId) {
+      const data = await storage.getMeasurementsByTeam(user.teamId);
+      return res.json(data);
+    }
+
+    const data = await storage.getMeasurementsByUserId(userId);
     res.json(data);
   });
 
@@ -211,6 +230,21 @@ export async function registerRoutes(
     if (!data) {
       return res.status(404).json({ message: "Measurement not found" });
     }
+
+    if (!user.isAdmin) {
+      if (user.teamId) {
+        const members = await storage.getTeamMembers(user.teamId);
+        const memberIds = members.map(m => m.id);
+        if (data.userId && !memberIds.includes(data.userId)) {
+          return res.status(404).json({ message: "Measurement not found" });
+        }
+      } else {
+        if (data.userId && data.userId !== userId) {
+          return res.status(404).json({ message: "Measurement not found" });
+        }
+      }
+    }
+
     res.json(data);
   });
 
@@ -227,9 +261,22 @@ export async function registerRoutes(
       return res.status(401).json({ message: "User not found" });
     }
 
-    if ((user.measurementsUsed ?? 0) >= (user.measurementsLimit ?? 10)) {
+    let effectiveUsed: number;
+    let effectiveLimit: number;
+
+    if (user.teamId) {
+      const team = await storage.getTeam(user.teamId);
+      if (!team) return res.status(500).json({ message: "Team not found" });
+      effectiveUsed = team.measurementsUsed ?? 0;
+      effectiveLimit = team.measurementsLimit ?? 50;
+    } else {
+      effectiveUsed = user.measurementsUsed ?? 0;
+      effectiveLimit = user.measurementsLimit ?? 10;
+    }
+
+    if (effectiveUsed >= effectiveLimit) {
       return res.status(403).json({ 
-        message: `Measurement limit reached. You have used ${user.measurementsUsed ?? 0}/${user.measurementsLimit ?? 10} measurements.` 
+        message: `Measurement limit reached. You have used ${effectiveUsed}/${effectiveLimit} measurements.` 
       });
     }
 
@@ -242,6 +289,7 @@ export async function registerRoutes(
 
       const measurementData = {
         address: input.address,
+        userId: userId,
         jobId: input.jobId || null,
         totalSqFt: solarData.totalSqFt,
         pitchData: solarData.pitchData,
@@ -253,6 +301,9 @@ export async function registerRoutes(
 
       const newMeasurement = await storage.createMeasurement(measurementData);
       
+      if (user.teamId) {
+        await storage.incrementTeamMeasurementCount(user.teamId);
+      }
       await storage.incrementMeasurementCount(userId);
 
       res.status(201).json(newMeasurement);
@@ -464,6 +515,118 @@ export async function registerRoutes(
 
     await storage.deleteUser(targetId);
     res.json({ ok: true });
+  });
+
+  // ── Team / Company Account API ──────────────────────────────────────────
+
+  app.post("/api/teams", async (req, res) => {
+    const sessionId = req.cookies.session;
+    const userId = sessionId ? await getSessionUser(sessionId) : null;
+    if (!userId) return res.status(401).json({ message: "Unauthorized" });
+    const user = await storage.getUserById(userId);
+    if (!user) return res.status(401).json({ message: "User not found" });
+    if (user.teamId) return res.status(400).json({ message: "You already belong to a team" });
+
+    const schema = z.object({ name: z.string().min(1).max(100) });
+    try {
+      const { name } = schema.parse(req.body);
+      const team = await storage.createTeam({ name, ownerId: userId, measurementsLimit: 50, measurementsUsed: 0 });
+      await storage.updateUser(userId, { teamId: team.id, teamRole: "owner" } as Parameters<typeof storage.updateUser>[1]);
+      res.status(201).json(team);
+    } catch (err) {
+      if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
+      res.status(500).json({ message: "Failed to create team" });
+    }
+  });
+
+  app.get("/api/teams/mine", async (req, res) => {
+    const sessionId = req.cookies.session;
+    const userId = sessionId ? await getSessionUser(sessionId) : null;
+    if (!userId) return res.status(401).json({ message: "Unauthorized" });
+    const user = await storage.getUserById(userId);
+    if (!user) return res.status(401).json({ message: "User not found" });
+    if (!user.teamId) return res.json(null);
+    const team = await storage.getTeam(user.teamId);
+    res.json(team ?? null);
+  });
+
+  app.get("/api/teams/members", async (req, res) => {
+    const sessionId = req.cookies.session;
+    const userId = sessionId ? await getSessionUser(sessionId) : null;
+    if (!userId) return res.status(401).json({ message: "Unauthorized" });
+    const user = await storage.getUserById(userId);
+    if (!user || !user.teamId) return res.status(400).json({ message: "Not part of a team" });
+    const members = await storage.getTeamMembers(user.teamId);
+    res.json(members.map((u) => sanitizeUser(u as unknown as Record<string, unknown>)));
+  });
+
+  app.post("/api/teams/invite", async (req, res) => {
+    const sessionId = req.cookies.session;
+    const userId = sessionId ? await getSessionUser(sessionId) : null;
+    if (!userId) return res.status(401).json({ message: "Unauthorized" });
+    const user = await storage.getUserById(userId);
+    if (!user || !user.teamId || user.teamRole !== "owner") return res.status(403).json({ message: "Only team owners can invite members" });
+
+    const schema = z.object({ email: z.string().email() });
+    try {
+      const { email } = schema.parse(req.body);
+      const existing = await storage.getPendingInvitationByEmail(email, user.teamId);
+      if (existing) return res.status(409).json({ message: "An invitation is already pending for this email" });
+
+      const existingUser = await storage.getUserByEmail(email);
+      if (existingUser && existingUser.teamId === user.teamId) return res.status(409).json({ message: "User is already on this team" });
+
+      const token = crypto.randomBytes(24).toString("hex");
+      const invitation = await storage.createTeamInvitation({ teamId: user.teamId, email, token, status: "pending" });
+      res.status(201).json(invitation);
+    } catch (err) {
+      if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
+      res.status(500).json({ message: "Failed to send invitation" });
+    }
+  });
+
+  app.get("/api/teams/invitations", async (req, res) => {
+    const sessionId = req.cookies.session;
+    const userId = sessionId ? await getSessionUser(sessionId) : null;
+    if (!userId) return res.status(401).json({ message: "Unauthorized" });
+    const user = await storage.getUserById(userId);
+    if (!user || !user.teamId || user.teamRole !== "owner") return res.status(403).json({ message: "Only team owners can view invitations" });
+    const invitations = await storage.getTeamInvitationsByTeam(user.teamId);
+    res.json(invitations);
+  });
+
+  app.post("/api/teams/accept-invite", async (req, res) => {
+    const sessionId = req.cookies.session;
+    const userId = sessionId ? await getSessionUser(sessionId) : null;
+    if (!userId) return res.status(401).json({ message: "Unauthorized" });
+    const user = await storage.getUserById(userId);
+    if (!user) return res.status(401).json({ message: "User not found" });
+    if (user.teamId) return res.status(400).json({ message: "You already belong to a team" });
+
+    const schema = z.object({ token: z.string() });
+    try {
+      const { token } = schema.parse(req.body);
+      const invitation = await storage.getTeamInvitationByToken(token);
+      if (!invitation || invitation.status !== "pending") return res.status(404).json({ message: "Invalid or expired invitation" });
+      if (invitation.email.toLowerCase() !== user.email.toLowerCase()) return res.status(403).json({ message: "This invitation is for a different email address" });
+
+      await storage.updateTeamInvitation(invitation.id, { status: "accepted" });
+      await storage.updateUser(userId, { teamId: invitation.teamId, teamRole: "member" } as Parameters<typeof storage.updateUser>[1]);
+      res.json({ message: "Invitation accepted" });
+    } catch (err) {
+      if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
+      res.status(500).json({ message: "Failed to accept invitation" });
+    }
+  });
+
+  app.get("/api/teams/measurements", async (req, res) => {
+    const sessionId = req.cookies.session;
+    const userId = sessionId ? await getSessionUser(sessionId) : null;
+    if (!userId) return res.status(401).json({ message: "Unauthorized" });
+    const user = await storage.getUserById(userId);
+    if (!user || !user.teamId) return res.status(400).json({ message: "Not part of a team" });
+    const data = await storage.getMeasurementsByTeam(user.teamId);
+    res.json(data);
   });
 
   // ── ServiceM8 Addon Manifest ────────────────────────────────────────────

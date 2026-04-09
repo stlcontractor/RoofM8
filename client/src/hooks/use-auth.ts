@@ -1,7 +1,9 @@
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { apiRequest, queryClient } from '@/lib/queryClient';
 import { api } from '@shared/routes';
-import type { User } from '@shared/schema';
+import type { User, Team } from '@shared/schema';
+
+export type AuthUser = Omit<User, 'password'> & { team?: Team };
 
 export function useAuth() {
   const { data: user, isLoading } = useQuery({
@@ -10,7 +12,7 @@ export function useAuth() {
       const response = await fetch(api.auth.me.path);
       if (response.status === 401) return null;
       if (!response.ok) throw new Error('Failed to fetch user');
-      return response.json() as Promise<User>;
+      return response.json() as Promise<AuthUser>;
     },
   });
 

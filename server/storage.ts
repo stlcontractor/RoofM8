@@ -4,24 +4,28 @@ import {
   users,
   companySettings,
   roofPurchases,
+  teams,
+  teamInvitations,
   type Measurement,
   type User,
   type RoofingBreakdown,
   type CompanySettings,
   type RoofPurchase,
+  type Team,
+  type TeamInvitation,
 } from "@shared/schema";
-import { eq } from "drizzle-orm";
+import { eq, and, inArray } from "drizzle-orm";
 
 export interface IStorage {
-  // Measurements
   getMeasurements(): Promise<Measurement[]>;
   getMeasurement(id: number): Promise<Measurement | undefined>;
   getMeasurementByJobId(jobId: string): Promise<Measurement | undefined>;
+  getMeasurementsByUserId(userId: number): Promise<Measurement[]>;
+  getMeasurementsByTeam(teamId: number): Promise<Measurement[]>;
   createMeasurement(measurement: typeof measurements.$inferInsert): Promise<Measurement>;
   updateMeasurement(id: number, updates: Partial<typeof measurements.$inferInsert>): Promise<Measurement | undefined>;
   updateMeasurementPipeBoots(id: number, pipeBoots: RoofingBreakdown["pipeBoots"]): Promise<Measurement | undefined>;
 
-  // Users
   getUserByEmail(email: string): Promise<User | undefined>;
   getUserById(id: number): Promise<User | undefined>;
   getAllUsers(): Promise<User[]>;
@@ -29,20 +33,29 @@ export interface IStorage {
   updateUser(id: number, updates: Partial<typeof users.$inferInsert>): Promise<User | undefined>;
   deleteUser(id: number): Promise<void>;
   incrementMeasurementCount(userId: number): Promise<User>;
+  getTeamMembers(teamId: number): Promise<User[]>;
 
-  // Company settings
   getCompanySettings(): Promise<CompanySettings | undefined>;
   upsertCompanySettings(settings: Partial<typeof companySettings.$inferInsert>): Promise<CompanySettings>;
 
-  // Roof purchases (public pay-per-pull)
   createRoofPurchase(purchase: typeof roofPurchases.$inferInsert): Promise<RoofPurchase>;
   getRoofPurchaseByAccessToken(accessToken: string): Promise<RoofPurchase | undefined>;
   getRoofPurchaseByStripeSession(sessionId: string): Promise<RoofPurchase | undefined>;
   updateRoofPurchase(id: number, updates: Partial<typeof roofPurchases.$inferInsert>): Promise<RoofPurchase | undefined>;
+
+  createTeam(team: typeof teams.$inferInsert): Promise<Team>;
+  getTeam(id: number): Promise<Team | undefined>;
+  updateTeam(id: number, updates: Partial<typeof teams.$inferInsert>): Promise<Team | undefined>;
+  incrementTeamMeasurementCount(teamId: number): Promise<Team>;
+
+  createTeamInvitation(invitation: typeof teamInvitations.$inferInsert): Promise<TeamInvitation>;
+  getTeamInvitationByToken(token: string): Promise<TeamInvitation | undefined>;
+  getTeamInvitationsByTeam(teamId: number): Promise<TeamInvitation[]>;
+  getPendingInvitationByEmail(email: string, teamId: number): Promise<TeamInvitation | undefined>;
+  updateTeamInvitation(id: number, updates: Partial<typeof teamInvitations.$inferInsert>): Promise<TeamInvitation | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
-  // ── Measurements ────────────────────────────────────────────────────────
   async getMeasurements(): Promise<Measurement[]> {
     return await db.select().from(measurements).orderBy(measurements.id);
   }
@@ -55,6 +68,17 @@ export class DatabaseStorage implements IStorage {
   async getMeasurementByJobId(jobId: string): Promise<Measurement | undefined> {
     const [m] = await db.select().from(measurements).where(eq(measurements.jobId, jobId));
     return m;
+  }
+
+  async getMeasurementsByUserId(userId: number): Promise<Measurement[]> {
+    return await db.select().from(measurements).where(eq(measurements.userId, userId)).orderBy(measurements.id);
+  }
+
+  async getMeasurementsByTeam(teamId: number): Promise<Measurement[]> {
+    const members = await this.getTeamMembers(teamId);
+    if (members.length === 0) return [];
+    const memberIds = members.map(m => m.id);
+    return await db.select().from(measurements).where(inArray(measurements.userId, memberIds)).orderBy(measurements.id);
   }
 
   async createMeasurement(measurement: typeof measurements.$inferInsert): Promise<Measurement> {
@@ -79,7 +103,6 @@ export class DatabaseStorage implements IStorage {
     return result;
   }
 
-  // ── Users ────────────────────────────────────────────────────────────────
   async getUserByEmail(email: string): Promise<User | undefined> {
     const [u] = await db.select().from(users).where(eq(users.email, email));
     return u;
@@ -119,7 +142,10 @@ export class DatabaseStorage implements IStorage {
     return u;
   }
 
-  // ── Company settings ─────────────────────────────────────────────────────
+  async getTeamMembers(teamId: number): Promise<User[]> {
+    return await db.select().from(users).where(eq(users.teamId, teamId)).orderBy(users.id);
+  }
+
   async getCompanySettings(): Promise<CompanySettings | undefined> {
     const [s] = await db.select().from(companySettings).where(eq(companySettings.id, 1));
     return s;
@@ -143,7 +169,6 @@ export class DatabaseStorage implements IStorage {
     }
   }
 
-  // ── Roof purchases ──────────────────────────────────────────────────────
   async createRoofPurchase(purchase: typeof roofPurchases.$inferInsert): Promise<RoofPurchase> {
     const [p] = await db.insert(roofPurchases).values(purchase).returning();
     return p;
@@ -162,6 +187,57 @@ export class DatabaseStorage implements IStorage {
   async updateRoofPurchase(id: number, updates: Partial<typeof roofPurchases.$inferInsert>): Promise<RoofPurchase | undefined> {
     const [p] = await db.update(roofPurchases).set(updates).where(eq(roofPurchases.id, id)).returning();
     return p;
+  }
+
+  async createTeam(team: typeof teams.$inferInsert): Promise<Team> {
+    const [t] = await db.insert(teams).values(team).returning();
+    return t;
+  }
+
+  async getTeam(id: number): Promise<Team | undefined> {
+    const [t] = await db.select().from(teams).where(eq(teams.id, id));
+    return t;
+  }
+
+  async updateTeam(id: number, updates: Partial<typeof teams.$inferInsert>): Promise<Team | undefined> {
+    const [t] = await db.update(teams).set(updates).where(eq(teams.id, id)).returning();
+    return t;
+  }
+
+  async incrementTeamMeasurementCount(teamId: number): Promise<Team> {
+    const team = await this.getTeam(teamId);
+    if (!team) throw new Error("Team not found");
+    const [t] = await db
+      .update(teams)
+      .set({ measurementsUsed: (team.measurementsUsed ?? 0) + 1 })
+      .where(eq(teams.id, teamId))
+      .returning();
+    return t;
+  }
+
+  async createTeamInvitation(invitation: typeof teamInvitations.$inferInsert): Promise<TeamInvitation> {
+    const [inv] = await db.insert(teamInvitations).values(invitation).returning();
+    return inv;
+  }
+
+  async getTeamInvitationByToken(token: string): Promise<TeamInvitation | undefined> {
+    const [inv] = await db.select().from(teamInvitations).where(eq(teamInvitations.token, token));
+    return inv;
+  }
+
+  async getTeamInvitationsByTeam(teamId: number): Promise<TeamInvitation[]> {
+    return await db.select().from(teamInvitations).where(eq(teamInvitations.teamId, teamId)).orderBy(teamInvitations.id);
+  }
+
+  async getPendingInvitationByEmail(email: string, teamId: number): Promise<TeamInvitation | undefined> {
+    const [inv] = await db.select().from(teamInvitations)
+      .where(and(eq(teamInvitations.email, email), eq(teamInvitations.teamId, teamId), eq(teamInvitations.status, "pending")));
+    return inv;
+  }
+
+  async updateTeamInvitation(id: number, updates: Partial<typeof teamInvitations.$inferInsert>): Promise<TeamInvitation | undefined> {
+    const [inv] = await db.update(teamInvitations).set(updates).where(eq(teamInvitations.id, id)).returning();
+    return inv;
   }
 }
 

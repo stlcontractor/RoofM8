@@ -13,7 +13,15 @@ function StatsBar() {
 
   const totalMeasured = measurements?.length ?? 0;
   const totalSqFt = measurements?.reduce((sum, m) => sum + m.totalSqFt, 0) ?? 0;
-  const remainingMeasurements = user ? user.measurementsLimit - user.measurementsUsed : 0;
+
+  let remainingMeasurements = 0;
+  if (user) {
+    if (user.team) {
+      remainingMeasurements = (user.team.measurementsLimit ?? 50) - (user.team.measurementsUsed ?? 0);
+    } else {
+      remainingMeasurements = (user.measurementsLimit ?? 10) - (user.measurementsUsed ?? 0);
+    }
+  }
 
   const stats = [
     { label: "Total Measured", value: totalMeasured.toLocaleString(), icon: Ruler, suffix: "roofs" },

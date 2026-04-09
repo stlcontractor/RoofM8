@@ -37,9 +37,38 @@ export type RoofingBreakdown = z.infer<typeof roofingBreakdownSchema>;
 export type RoofGeometry = z.infer<typeof roofGeometrySchema>;
 export type PipeBoot = z.infer<typeof pipeBootSchema>;
 
+// ── Teams (company accounts) ──────────────────────────────────────────────
+export const teams = pgTable("teams", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  ownerId: integer("owner_id").notNull(),
+  measurementsUsed: integer("measurements_used").default(0),
+  measurementsLimit: integer("measurements_limit").default(50),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export type Team = typeof teams.$inferSelect;
+export const insertTeamSchema = createInsertSchema(teams).omit({ id: true, createdAt: true });
+export type InsertTeam = z.infer<typeof insertTeamSchema>;
+
+// ── Team invitations ──────────────────────────────────────────────────────
+export const teamInvitations = pgTable("team_invitations", {
+  id: serial("id").primaryKey(),
+  teamId: integer("team_id").notNull(),
+  email: text("email").notNull(),
+  token: text("token").notNull().unique(),
+  status: text("status").notNull().default("pending"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export type TeamInvitation = typeof teamInvitations.$inferSelect;
+export const insertTeamInvitationSchema = createInsertSchema(teamInvitations).omit({ id: true, createdAt: true });
+export type InsertTeamInvitation = z.infer<typeof insertTeamInvitationSchema>;
+
 // ── Measurements table ─────────────────────────────────────────────────────
 export const measurements = pgTable("measurements", {
   id: serial("id").primaryKey(),
+  userId: integer("user_id"),
   jobId: text("job_id"),
   address: text("address").notNull(),
   totalSqFt: integer("total_sq_ft").notNull(),
@@ -74,6 +103,8 @@ export const users = pgTable("users", {
   isAdmin: integer("is_admin").default(0),
   measurementsUsed: integer("measurements_used").default(0),
   measurementsLimit: integer("measurements_limit").default(10),
+  teamId: integer("team_id"),
+  teamRole: text("team_role"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });

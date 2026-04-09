@@ -1,1 +1,0 @@
-ALTER TABLE "measurements" ADD COLUMN "imagery_date" text;
