@@ -1,16 +1,81 @@
-import { useState, useEffect } from "react";
-import { Satellite, Download, Loader2, MapPin, Ruler, Layers } from "lucide-react";
+import { useState, useEffect, useMemo } from "react";
+import { Satellite, Download, Loader2, MapPin, Ruler, Layers, Calendar, Minus, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 import { generatePDF } from "@/lib/pdf-generator";
-import type { Measurement, RoofingBreakdown } from "@shared/schema";
+import type { Measurement, RoofingBreakdown, RoofGeometry, MaterialPresetName } from "@shared/schema";
+import { materialPresetsData, materialPresetNames } from "@shared/schema";
+
+function computePresetBreakdown(
+  baseBreakdown: RoofingBreakdown,
+  geometry: RoofGeometry | null,
+  presetName: MaterialPresetName
+): RoofingBreakdown {
+  const preset = materialPresetsData[presetName];
+  const totalArea = geometry?.totalAreaSqFt ?? baseBreakdown.shingleSquares * 100;
+  const wasteFactor = baseBreakdown.wasteFactor;
+
+  const totalAreaWithWaste = totalArea * (1 + wasteFactor) * preset.overlapFactor;
+  const coverageUnits = Math.round((totalArea / preset.coveragePerUnitSqFt) * preset.overlapFactor * 100) / 100;
+  const coverageUnitsWithWaste = Math.ceil(totalAreaWithWaste / preset.coveragePerUnitSqFt);
+
+  return {
+    ...baseBreakdown,
+    materialPreset: preset.id,
+    coverageUnits,
+    coverageUnitsWithWaste,
+    coverageUnitName: preset.unitNamePlural,
+    ridgeCapType: preset.ridgeCapType,
+    hipCapType: preset.hipCapType,
+  };
+}
+
+function LinearMeasurementsCard({ geometry }: { geometry: RoofGeometry | null }) {
+  if (!geometry) return null;
+  const edges = [
+    { label: "Ridge", value: geometry.ridgeLinFt ?? 0 },
+    { label: "Hip", value: geometry.hipLinFt ?? 0 },
+    { label: "Valley", value: geometry.valleyLinFt ?? 0 },
+    { label: "Eave", value: geometry.eavePerimeterLinFt ?? 0 },
+    { label: "Rake", value: geometry.rakeLinFt ?? 0 },
+  ];
+  return (
+    <Card className="mb-6 border-border/50" data-testid="card-linear-measurements">
+      <CardHeader className="pb-2">
+        <CardTitle className="text-base flex items-center gap-2">
+          <Minus className="w-4 h-4 text-blue-600" />
+          Linear Measurements
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          {edges.map((edge) => (
+            <div
+              key={edge.label}
+              className="bg-secondary/30 rounded-lg p-2 text-center border border-border/30"
+              data-testid={`text-linear-${edge.label.toLowerCase()}`}
+            >
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">{edge.label}</p>
+              <p className="text-base font-bold tabular-nums text-foreground">{edge.value}</p>
+              <p className="text-[10px] text-muted-foreground">lin ft</p>
+            </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
 
 export default function SharedReport() {
   const [measurement, setMeasurement] = useState<Measurement | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [pdfLoading, setPdfLoading] = useState(false);
+  const [selectedPreset, setSelectedPreset] = useState<MaterialPresetName>("asphalt_shingle");
 
   const pathParts = window.location.pathname.split("/");
   const token = pathParts[pathParts.length - 1];
@@ -33,11 +98,22 @@ export default function SharedReport() {
       .finally(() => setLoading(false));
   }, [token]);
 
+  const breakdown = measurement?.roofingBreakdown as RoofingBreakdown | undefined;
+  const geometry = measurement?.roofGeometry as RoofGeometry | undefined;
+  const pitchData = measurement?.pitchData as Array<{ side: string; pitch: number; areaSqFt?: number }> | undefined;
+
+  const presetBreakdown = useMemo(() => {
+    if (!breakdown) return null;
+    return computePresetBreakdown(breakdown, geometry ?? null, selectedPreset);
+  }, [breakdown, geometry, selectedPreset]);
+
+  const preset = materialPresetsData[selectedPreset];
+
   async function handleDownloadPDF() {
-    if (!measurement) return;
+    if (!measurement || !presetBreakdown) return;
     setPdfLoading(true);
     try {
-      await generatePDF(measurement, measurement.roofingBreakdown as RoofingBreakdown);
+      await generatePDF(measurement, presetBreakdown);
     } catch (err) {
       console.error("PDF generation failed:", err);
     } finally {
@@ -73,18 +149,15 @@ export default function SharedReport() {
     );
   }
 
-  const breakdown = measurement.roofingBreakdown as RoofingBreakdown | undefined;
-  const pitchData = measurement.pitchData as Array<{ side: string; pitch: number; areaSqFt?: number }> | undefined;
-
   return (
     <div className="min-h-screen bg-gradient-to-b from-blue-50 via-white to-slate-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950">
       <header className="px-4 py-4 flex items-center justify-between max-w-2xl mx-auto">
-        <div className="flex items-center gap-2">
+        <a href="/" className="flex items-center gap-2" data-testid="link-logo">
           <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center">
             <Satellite className="w-4 h-4 text-white" />
           </div>
           <span className="text-lg font-bold text-foreground">Skywalk</span>
-        </div>
+        </a>
         <span className="text-xs text-muted-foreground bg-secondary/60 px-2 py-1 rounded-full">Shared Report</span>
       </header>
 
@@ -94,6 +167,12 @@ export default function SharedReport() {
           <p className="text-sm text-muted-foreground">
             Measured {measurement.createdAt ? new Date(measurement.createdAt).toLocaleDateString() : "today"}
           </p>
+          {measurement.imageryDate && !isNaN(new Date(measurement.imageryDate + "T00:00:00").getTime()) && (
+            <p className="text-xs text-muted-foreground flex items-center gap-1 mt-1" data-testid="text-imagery-date">
+              <Calendar className="w-3 h-3" />
+              Satellite imagery date: {new Date(measurement.imageryDate + "T00:00:00").toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-3 gap-3 mb-6">
@@ -104,8 +183,8 @@ export default function SharedReport() {
           </div>
           <div className="bg-white dark:bg-slate-800 rounded-xl border border-border/50 p-3 text-center">
             <Layers className="w-4 h-4 text-blue-600 mx-auto mb-1" />
-            <p className="text-lg font-bold text-foreground" data-testid="text-squares">{breakdown?.shingleSquaresWithWaste ?? "—"}</p>
-            <p className="text-[10px] text-muted-foreground">Squares (w/ waste)</p>
+            <p className="text-lg font-bold text-foreground" data-testid="text-squares">{presetBreakdown?.coverageUnitsWithWaste ?? breakdown?.shingleSquaresWithWaste ?? "—"}</p>
+            <p className="text-[10px] text-muted-foreground">{preset.unitNamePlural} (w/ waste)</p>
           </div>
           <div className="bg-white dark:bg-slate-800 rounded-xl border border-border/50 p-3 text-center">
             <MapPin className="w-4 h-4 text-blue-600 mx-auto mb-1" />
@@ -124,6 +203,36 @@ export default function SharedReport() {
             />
           </div>
         )}
+
+        <Card className="mb-6 border-border/50">
+          <CardContent className="pt-4">
+            <div className="flex flex-wrap items-center gap-3 mb-4">
+              <Label htmlFor="shared-material-preset" className="text-sm font-medium" data-testid="label-material-preset">
+                Material Type
+              </Label>
+              <Select
+                value={selectedPreset}
+                onValueChange={(val) => setSelectedPreset(val as MaterialPresetName)}
+              >
+                <SelectTrigger className="w-[200px]" id="shared-material-preset" data-testid="select-material-preset">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {materialPresetNames.map((name) => (
+                    <SelectItem key={name} value={name} data-testid={`option-preset-${name}`}>
+                      {materialPresetsData[name].label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {presetBreakdown && (
+                <Badge variant="secondary" className="text-xs" data-testid="badge-waste-factor">
+                  {Math.round(presetBreakdown.wasteFactor * 100)}% waste
+                </Badge>
+              )}
+            </div>
+          </CardContent>
+        </Card>
 
         {pitchData && pitchData.length > 0 && (
           <Card className="mb-6 border-border/50">
@@ -161,20 +270,22 @@ export default function SharedReport() {
           </Card>
         )}
 
-        {breakdown && (
+        <LinearMeasurementsCard geometry={geometry ?? null} />
+
+        {presetBreakdown && (
           <Card className="mb-6 border-border/50">
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">Materials Estimate</CardTitle>
+              <CardTitle className="text-base">Materials Estimate — {preset.label}</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="space-y-2">
                 {[
-                  { label: "Shingles (incl. waste)", value: `${breakdown.shingleSquaresWithWaste} squares` },
-                  { label: "Underlayment", value: `${breakdown.shingleSquares} squares` },
-                  { label: "Ridge & Hip Cap", value: `${breakdown.ridgeHipLinFt} lin ft` },
-                  { label: "Drip Edge", value: `${breakdown.dripEdgeLinFt} lin ft` },
-                  { label: "Starter Shingles", value: `${breakdown.starterLinFt} lin ft (${breakdown.starterBundles} bundles)` },
-                  ...(breakdown.stepFlashingLinFt > 0 ? [{ label: "Step Flashing", value: `${breakdown.stepFlashingLinFt} lin ft` }] : []),
+                  { label: `${preset.label} (incl. waste)`, value: `${presetBreakdown.coverageUnitsWithWaste} ${preset.unitNamePlural}` },
+                  ...(selectedPreset === "asphalt_shingle" ? [{ label: "Underlayment", value: `${presetBreakdown.shingleSquares} squares` }] : []),
+                  { label: presetBreakdown.ridgeCapType ?? "Ridge & Hip Cap", value: `${presetBreakdown.ridgeHipLinFt} lin ft` },
+                  { label: "Drip Edge", value: `${presetBreakdown.dripEdgeLinFt} lin ft` },
+                  ...(selectedPreset === "asphalt_shingle" ? [{ label: "Starter Shingles", value: `${presetBreakdown.starterLinFt} lin ft (${presetBreakdown.starterBundles} bundles)` }] : []),
+                  ...(presetBreakdown.stepFlashingLinFt > 0 ? [{ label: "Step Flashing", value: `${presetBreakdown.stepFlashingLinFt} lin ft` }] : []),
                 ].map((item, i) => (
                   <div key={i} className="flex items-center justify-between py-2 border-b border-border/30 last:border-0">
                     <span className="text-sm text-muted-foreground">{item.label}</span>
@@ -207,7 +318,24 @@ export default function SharedReport() {
           </Button>
         </div>
 
-        <div className="text-center mt-8 space-y-2">
+        <div className="mt-10 rounded-xl bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-blue-950/40 dark:to-indigo-950/40 border border-blue-200/60 dark:border-blue-800/40 p-6 text-center">
+          <div className="flex items-center justify-center gap-2 mb-3">
+            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center">
+              <Satellite className="w-3.5 h-3.5 text-white" />
+            </div>
+            <span className="font-bold text-foreground">Powered by Skywalk</span>
+          </div>
+          <p className="text-sm text-muted-foreground mb-4">
+            Instant satellite roof measurements for roofing professionals.
+          </p>
+          <Button asChild className="gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700">
+            <a href="/roof" data-testid="link-cta-get-report">
+              Get Your Own Roof Report <ArrowRight className="w-4 h-4" />
+            </a>
+          </Button>
+        </div>
+
+        <div className="text-center mt-6 space-y-2">
           <p className="text-xs text-muted-foreground">
             Measurements powered by Google Solar API satellite data. Always verify on-site before ordering materials.
           </p>
