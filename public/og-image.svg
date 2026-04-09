@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#1e3a5f"/>
+      <stop offset="100%" style="stop-color:#0f172a"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#2563eb"/>
+      <stop offset="100%" style="stop-color:#4f46e5"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect x="80" y="200" width="70" height="70" rx="16" fill="url(#accent)"/>
+  <text x="115" y="245" text-anchor="middle" fill="white" font-family="system-ui,sans-serif" font-size="36" font-weight="bold">S</text>
+  <text x="170" y="248" fill="white" font-family="system-ui,sans-serif" font-size="52" font-weight="800" letter-spacing="-1">Skywalk</text>
+  <text x="80" y="320" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="32" font-weight="500">Satellite-Powered Roof Measurement</text>
+  <text x="80" y="380" fill="#64748b" font-family="system-ui,sans-serif" font-size="22">Instant area breakdowns, pitch analysis, and materials estimates.</text>
+  <rect x="80" y="440" width="260" height="50" rx="10" fill="url(#accent)"/>
+  <text x="210" y="472" text-anchor="middle" fill="white" font-family="system-ui,sans-serif" font-size="18" font-weight="600">Get a Roof Report</text>
+</svg>

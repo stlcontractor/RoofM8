@@ -475,6 +475,7 @@ export default function Website() {
       "og:description": "Get instant, accurate roof measurements from satellite imagery. Area breakdowns, pitch analysis, and materials estimates — delivered in seconds.",
       "og:type": "website",
       "og:url": window.location.origin,
+      "og:image": `${window.location.origin}/og-image.svg`,
     };
 
     const cleanupTags: HTMLMetaElement[] = [];
