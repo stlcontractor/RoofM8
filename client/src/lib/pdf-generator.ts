@@ -82,8 +82,10 @@ async function buildPDF(
   doc.setTextColor(0, 0, 0);
 
   // ── Job info block ─────────────────────────────────────────────────────────
+  const hasValidImageryDate = !!(measurement.imageryDate && !isNaN(new Date(measurement.imageryDate + "T00:00:00").getTime()));
+  const jobBlockHeight = 23 + (measurement.jobId ? 7 : 0) + (hasValidImageryDate ? 7 : 0);
   doc.setFillColor(245, 247, 255);
-  doc.roundedRect(margin, y - 5, contentWidth, measurement.jobId ? 30 : 23, 3, 3, "F");
+  doc.roundedRect(margin, y - 5, contentWidth, jobBlockHeight, 3, 3, "F");
 
   doc.setFontSize(10);
   doc.setFont("helvetica", "bold");
@@ -107,6 +109,10 @@ async function buildPDF(
 
   infoRow("Address:", measurement.address);
   if (measurement.jobId) infoRow("Job ID:", measurement.jobId);
+  if (measurement.imageryDate && !isNaN(new Date(measurement.imageryDate + "T00:00:00").getTime())) {
+    const imgDate = new Date(measurement.imageryDate + "T00:00:00");
+    infoRow("Imagery Date:", imgDate.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }));
+  }
   const wasteLabel = (breakdown.wasteFactor ?? 0.10) >= 0.15 ? "Hip/Complex (15%)" : "Standard (10%)";
   infoRow("Waste Factor:", wasteLabel);
 

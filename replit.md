@@ -42,7 +42,7 @@ Skywalk is a web-based roof measurement addon for ServiceM8 that uses the Google
 
 ### Database Schema
 - **users table:** id, email (unique), password (SHA256), isAdmin (0/1), measurementsUsed, measurementsLimit, createdAt, updatedAt
-- **measurements table:** id, address, jobId (optional), totalSqFt, pitchData, diagramUrl, roofGeometry (JSONB), roofingBreakdown (JSONB), wasteFactor, pricingTier, costEstimates (JSONB array), createdAt
+- **measurements table:** id, address, jobId (optional), totalSqFt, pitchData, diagramUrl, roofGeometry (JSONB), roofingBreakdown (JSONB), wasteFactor, imageryDate (text, nullable — YYYY-MM-DD from Google Solar API), pricingTier, costEstimates (JSONB array), createdAt
 - **material_prices table:** id, tier (good/better/best), material (shingles/underlayment/etc.), pricePerUnit, updatedAt
 
 ## Google Solar API Integration

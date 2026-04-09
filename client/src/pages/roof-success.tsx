@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Satellite, Download, ArrowLeft, CheckCircle, Loader2, MapPin, Ruler, Layers } from "lucide-react";
+import { Satellite, Download, ArrowLeft, CheckCircle, Loader2, MapPin, Ruler, Layers, Calendar } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
@@ -148,6 +148,12 @@ export default function RoofSuccess() {
           <div className="mb-6">
             <h1 className="text-xl font-bold text-foreground mb-1" data-testid="text-address">{measurement.address}</h1>
             <p className="text-sm text-muted-foreground">Measured {measurement.createdAt ? new Date(measurement.createdAt).toLocaleDateString() : "today"}</p>
+            {measurement.imageryDate && !isNaN(new Date(measurement.imageryDate + "T00:00:00").getTime()) && (
+              <p className="text-xs text-muted-foreground flex items-center gap-1 mt-1" data-testid="text-imagery-date">
+                <Calendar className="w-3 h-3" />
+                Satellite imagery date: {new Date(measurement.imageryDate + "T00:00:00").toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-3 gap-3 mb-6">

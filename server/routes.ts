@@ -248,6 +248,7 @@ export async function registerRoutes(
         diagramUrl: solarData.diagramUrl,
         roofGeometry: solarData.roofGeometry,
         roofingBreakdown,
+        imageryDate: solarData.imageryDate || null,
       };
 
       const newMeasurement = await storage.createMeasurement(measurementData);
@@ -360,6 +361,7 @@ export async function registerRoutes(
         diagramUrl: solarData1.diagramUrl,
         roofGeometry: solarData1.roofGeometry,
         roofingBreakdown: breakdown1,
+        imageryDate: solarData1.imageryDate || null,
       });
 
       const solarData2 = await solarClient.getSolarMeasurement("456 Elm Ave, Shelbyville");
@@ -372,6 +374,7 @@ export async function registerRoutes(
         diagramUrl: solarData2.diagramUrl,
         roofGeometry: solarData2.roofGeometry,
         roofingBreakdown: breakdown2,
+        imageryDate: solarData2.imageryDate || null,
       });
     }
   }
@@ -604,6 +607,7 @@ export async function registerRoutes(
         roofGeometry: solarData.roofGeometry,
         roofingBreakdown,
         wasteFactor: complexity.suggestedWaste,
+        imageryDate: solarData.imageryDate || null,
       });
 
       await updateAddonSessionMeasurement(token, measurement.id);
@@ -1002,6 +1006,7 @@ export async function registerRoutes(
             diagramUrl: solarData.diagramUrl,
             roofGeometry: solarData.roofGeometry,
             roofingBreakdown,
+            imageryDate: solarData.imageryDate || null,
           });
           await storage.updateRoofPurchase(purchase.id, { measurementId: measurement.id });
           return res.json({ status: "complete", purchase: { ...safePurchase, stripePaymentStatus: "paid" }, measurement });

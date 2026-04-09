@@ -1,5 +1,5 @@
-import { Ruler, Maximize, FileImage, Briefcase, MapPin, Calendar } from "lucide-react";
-import { format } from "date-fns";
+import { Ruler, Maximize, FileImage, Briefcase, MapPin, Calendar, Satellite } from "lucide-react";
+import { format, isValid } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -60,6 +60,12 @@ export function MeasurementDetail({ id }: { id: number | null }) {
                 {format(new Date(measurement.createdAt), "MMM d, yyyy")}
               </span>
             )}
+            {measurement.imageryDate && isValid(new Date(measurement.imageryDate + "T00:00:00")) && (
+              <span className="text-[11px] text-muted-foreground flex items-center gap-1" data-testid="text-imagery-date">
+                <Satellite className="w-3 h-3" />
+                Imagery: {format(new Date(measurement.imageryDate + "T00:00:00"), "MMM d, yyyy")}
+              </span>
+            )}
           </div>
           <h2 className="text-xl sm:text-2xl font-bold flex items-start gap-2 mt-1" data-testid="text-measurement-address">
             <MapPin className="w-5 h-5 text-primary shrink-0 mt-1" />
@@ -87,6 +93,9 @@ export function MeasurementDetail({ id }: { id: number | null }) {
             <div className="mt-3 pt-3 border-t border-border/40">
               <p className="text-[11px] text-muted-foreground">
                 Measured via Google Solar API satellite imagery.
+                {measurement.imageryDate && isValid(new Date(measurement.imageryDate + "T00:00:00")) && (
+                  <> Imagery captured {format(new Date(measurement.imageryDate + "T00:00:00"), "MMM d, yyyy")}.</>
+                )}
               </p>
             </div>
           </CardContent>

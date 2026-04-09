@@ -49,6 +49,7 @@ export interface MeasurementData {
   diagramUrl?: string;
   roofGeometry: RoofGeometry;
   mapCenter?: { lat: number; lng: number };
+  imageryDate?: string;
 }
 
 const GOOGLE_SOLAR_API_BASE = "https://solar.googleapis.com/v1";
@@ -196,11 +197,21 @@ export class GoogleSolarClient {
       ? `https://maps.googleapis.com/maps/api/staticmap?center=${mapCenter.lat},${mapCenter.lng}&zoom=19&size=640x400&maptype=satellite&style=feature:all|element:labels|visibility:off&key=${this.apiKey}`
       : undefined;
 
+    let imageryDate: string | undefined;
+    if (data.imageryDate && data.imageryDate.year && data.imageryDate.month && data.imageryDate.day) {
+      const { year, month, day } = data.imageryDate;
+      const candidate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      if (!isNaN(new Date(candidate).getTime())) {
+        imageryDate = candidate;
+      }
+    }
+
     return {
       totalSqFt: totalSqFt || 0,
       pitchData: pitchData.length > 0 ? pitchData : this.getDefaultPitchData(),
       diagramUrl,
       mapCenter: mapCenter ?? undefined,
+      imageryDate,
       roofGeometry: {
         segments,
         totalAreaSqFt,
