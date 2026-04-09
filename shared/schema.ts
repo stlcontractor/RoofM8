@@ -7,6 +7,9 @@ export const pipeBootSchema = z.object({
   quantity: z.number().int().min(0),
 });
 
+export const materialPresetNames = ["colorbond", "concrete_tile", "terracotta_tile", "asphalt_shingle"] as const;
+export type MaterialPresetName = typeof materialPresetNames[number];
+
 export const roofingBreakdownSchema = z.object({
   shingleSquares: z.number(),
   wasteFactor: z.number(),
@@ -17,6 +20,17 @@ export const roofingBreakdownSchema = z.object({
   starterBundles: z.number(),
   pipeBoots: z.array(pipeBootSchema),
   stepFlashingLinFt: z.number(),
+  materialPreset: z.enum(materialPresetNames).optional(),
+  coverageUnits: z.number().optional(),
+  coverageUnitsWithWaste: z.number().optional(),
+  coverageUnitName: z.string().optional(),
+  ridgeCapType: z.string().optional(),
+  hipCapType: z.string().optional(),
+  perFaceWaste: z.array(z.object({
+    orientation: z.string(),
+    areaSqFt: z.number(),
+    wastePercent: z.number(),
+  })).optional(),
 });
 
 export const roofGeometrySchema = z.object({
@@ -29,9 +43,65 @@ export const roofGeometrySchema = z.object({
   totalAreaSqFt: z.number(),
   ridgeLinFt: z.number(),
   hipLinFt: z.number(),
+  valleyCount: z.number().optional(),
   eavePerimeterLinFt: z.number(),
   wallIntersectionLinFt: z.number(),
 });
+
+export const materialPresetSchema = z.object({
+  id: z.enum(materialPresetNames),
+  label: z.string(),
+  unitName: z.string(),
+  unitNamePlural: z.string(),
+  coveragePerUnitSqFt: z.number(),
+  overlapFactor: z.number(),
+  ridgeCapType: z.string(),
+  hipCapType: z.string(),
+});
+export type MaterialPreset = z.infer<typeof materialPresetSchema>;
+
+export const materialPresetsData: Record<MaterialPresetName, MaterialPreset> = {
+  colorbond: {
+    id: "colorbond",
+    label: "Colorbond Steel",
+    unitName: "sheet",
+    unitNamePlural: "sheets",
+    coveragePerUnitSqFt: 24,
+    overlapFactor: 1.08,
+    ridgeCapType: "Ridge capping (steel)",
+    hipCapType: "Hip capping (steel)",
+  },
+  concrete_tile: {
+    id: "concrete_tile",
+    label: "Concrete Tile",
+    unitName: "tile",
+    unitNamePlural: "tiles",
+    coveragePerUnitSqFt: 1.05,
+    overlapFactor: 1.12,
+    ridgeCapType: "Ridge cap tiles",
+    hipCapType: "Hip cap tiles",
+  },
+  terracotta_tile: {
+    id: "terracotta_tile",
+    label: "Terracotta Tile",
+    unitName: "tile",
+    unitNamePlural: "tiles",
+    coveragePerUnitSqFt: 0.95,
+    overlapFactor: 1.14,
+    ridgeCapType: "Ridge cap tiles (terracotta)",
+    hipCapType: "Hip cap tiles (terracotta)",
+  },
+  asphalt_shingle: {
+    id: "asphalt_shingle",
+    label: "Asphalt Shingle",
+    unitName: "square",
+    unitNamePlural: "squares",
+    coveragePerUnitSqFt: 100,
+    overlapFactor: 1.0,
+    ridgeCapType: "Ridge cap shingles",
+    hipCapType: "Hip cap shingles",
+  },
+};
 
 export type RoofingBreakdown = z.infer<typeof roofingBreakdownSchema>;
 export type RoofGeometry = z.infer<typeof roofGeometrySchema>;

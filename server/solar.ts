@@ -205,6 +205,7 @@ export class GoogleSolarClient {
         imageryDate = candidate;
       }
     }
+    const valleyCount = this.estimateValleyCount(segments);
 
     return {
       totalSqFt: totalSqFt || 0,
@@ -217,6 +218,7 @@ export class GoogleSolarClient {
         totalAreaSqFt,
         ridgeLinFt,
         hipLinFt,
+        valleyCount,
         eavePerimeterLinFt,
         wallIntersectionLinFt,
       },
@@ -238,6 +240,15 @@ export class GoogleSolarClient {
     const avgDim = Math.sqrt(totalArea);
     const perimeterFactor = segments.length >= 4 ? 3.2 : 2.8;
     return Math.round(avgDim * perimeterFactor);
+  }
+
+  private estimateValleyCount(segments: { areaSqFt: number; pitchDegrees: number }[]): number {
+    if (segments.length <= 2) return 0;
+    const pitches = segments.map(s => Math.round(s.pitchDegrees));
+    const uniquePitches = new Set(pitches);
+    if (uniquePitches.size >= 3) return Math.max(2, segments.length - 2);
+    if (segments.length >= 4) return Math.floor((segments.length - 2) / 2);
+    return 0;
   }
 
   private estimateWallIntersections(segments: { areaSqFt: number }[]): number {

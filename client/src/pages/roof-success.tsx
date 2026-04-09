@@ -1,11 +1,15 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Satellite, Download, ArrowLeft, CheckCircle, Loader2, MapPin, Ruler, Layers, Calendar, Share2, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 import { generatePDF } from "@/lib/pdf-generator";
 import { useToast } from "@/hooks/use-toast";
-import type { Measurement, RoofingBreakdown } from "@shared/schema";
+import type { Measurement, RoofingBreakdown, RoofGeometry, MaterialPresetName } from "@shared/schema";
+import { materialPresetsData, materialPresetNames } from "@shared/schema";
 
 interface PurchaseResult {
   status: "complete" | "pending";
@@ -17,6 +21,30 @@ interface PurchaseResult {
   measurement?: Measurement;
 }
 
+function computePresetBreakdown(
+  baseBreakdown: RoofingBreakdown,
+  geometry: RoofGeometry | null,
+  presetName: MaterialPresetName
+): RoofingBreakdown {
+  const preset = materialPresetsData[presetName];
+  const totalArea = geometry?.totalAreaSqFt ?? baseBreakdown.shingleSquares * 100;
+  const wasteFactor = baseBreakdown.wasteFactor;
+
+  const totalAreaWithWaste = totalArea * (1 + wasteFactor) * preset.overlapFactor;
+  const coverageUnits = Math.round((totalArea / preset.coveragePerUnitSqFt) * preset.overlapFactor * 100) / 100;
+  const coverageUnitsWithWaste = Math.ceil(totalAreaWithWaste / preset.coveragePerUnitSqFt);
+
+  return {
+    ...baseBreakdown,
+    materialPreset: preset.id,
+    coverageUnits,
+    coverageUnitsWithWaste,
+    coverageUnitName: preset.unitNamePlural,
+    ridgeCapType: preset.ridgeCapType,
+    hipCapType: preset.hipCapType,
+  };
+}
+
 export default function RoofSuccess() {
   const [result, setResult] = useState<PurchaseResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -24,6 +52,7 @@ export default function RoofSuccess() {
   const [pdfLoading, setPdfLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const { toast } = useToast();
+  const [selectedPreset, setSelectedPreset] = useState<MaterialPresetName>("asphalt_shingle");
 
   const token = new URLSearchParams(window.location.search).get("token");
 
@@ -72,11 +101,23 @@ export default function RoofSuccess() {
     poll();
   }, [token]);
 
+  const measurement = result?.measurement;
+  const breakdown = measurement?.roofingBreakdown as RoofingBreakdown | undefined;
+  const geometry = measurement?.roofGeometry as RoofGeometry | undefined;
+  const pitchData = measurement?.pitchData as Array<{ side: string; pitch: number; areaSqFt?: number }> | undefined;
+
+  const presetBreakdown = useMemo(() => {
+    if (!breakdown) return null;
+    return computePresetBreakdown(breakdown, geometry ?? null, selectedPreset);
+  }, [breakdown, geometry, selectedPreset]);
+
+  const preset = materialPresetsData[selectedPreset];
+
   async function handleDownloadPDF() {
-    if (!result?.measurement) return;
+    if (!measurement || !presetBreakdown) return;
     setPdfLoading(true);
     try {
-      await generatePDF(result.measurement, result.measurement.roofingBreakdown as RoofingBreakdown);
+      await generatePDF(measurement, presetBreakdown);
     } catch (err) {
       console.error("PDF generation failed:", err);
     } finally {
@@ -96,10 +137,6 @@ export default function RoofSuccess() {
       toast({ title: "Copy Failed", description: "Could not copy link.", variant: "destructive" });
     });
   }
-
-  const measurement = result?.measurement;
-  const breakdown = measurement?.roofingBreakdown as RoofingBreakdown | undefined;
-  const pitchData = measurement?.pitchData as Array<{ side: string; pitch: number; areaSqFt?: number }> | undefined;
 
   if (loading) {
     return (
@@ -180,8 +217,8 @@ export default function RoofSuccess() {
             </div>
             <div className="bg-white dark:bg-slate-800 rounded-xl border border-border/50 p-3 text-center">
               <Layers className="w-4 h-4 text-blue-600 mx-auto mb-1" />
-              <p className="text-lg font-bold text-foreground" data-testid="text-squares">{breakdown?.shingleSquaresWithWaste ?? "—"}</p>
-              <p className="text-[10px] text-muted-foreground">Squares (w/ waste)</p>
+              <p className="text-lg font-bold text-foreground" data-testid="text-squares">{presetBreakdown?.coverageUnitsWithWaste ?? breakdown?.shingleSquaresWithWaste ?? "—"}</p>
+              <p className="text-[10px] text-muted-foreground">{preset.unitNamePlural} (w/ waste)</p>
             </div>
             <div className="bg-white dark:bg-slate-800 rounded-xl border border-border/50 p-3 text-center">
               <MapPin className="w-4 h-4 text-blue-600 mx-auto mb-1" />
@@ -200,6 +237,34 @@ export default function RoofSuccess() {
               />
             </div>
           )}
+
+          <Card className="mb-6 border-border/50">
+            <CardContent className="pt-4">
+              <div className="flex flex-wrap items-center gap-3 mb-4">
+                <Label htmlFor="public-material-preset" className="text-sm font-medium">Material Type</Label>
+                <Select
+                  value={selectedPreset}
+                  onValueChange={(val) => setSelectedPreset(val as MaterialPresetName)}
+                >
+                  <SelectTrigger className="w-[200px]" id="public-material-preset" data-testid="select-material-preset">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {materialPresetNames.map((name) => (
+                      <SelectItem key={name} value={name} data-testid={`option-preset-${name}`}>
+                        {materialPresetsData[name].label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {presetBreakdown && (
+                  <Badge variant="secondary" className="text-xs" data-testid="badge-waste-factor">
+                    {Math.round(presetBreakdown.wasteFactor * 100)}% waste
+                  </Badge>
+                )}
+              </div>
+            </CardContent>
+          </Card>
 
           {pitchData && pitchData.length > 0 && (
             <Card className="mb-6 border-border/50">
@@ -237,20 +302,20 @@ export default function RoofSuccess() {
             </Card>
           )}
 
-          {breakdown && (
+          {presetBreakdown && (
             <Card className="mb-6 border-border/50">
               <CardHeader className="pb-2">
-                <CardTitle className="text-base">Materials Estimate</CardTitle>
+                <CardTitle className="text-base">Materials Estimate — {preset.label}</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="space-y-2">
                   {[
-                    { label: "Shingles (incl. waste)", value: `${breakdown.shingleSquaresWithWaste} squares` },
-                    { label: "Underlayment", value: `${breakdown.shingleSquares} squares` },
-                    { label: "Ridge & Hip Cap", value: `${breakdown.ridgeHipLinFt} lin ft` },
-                    { label: "Drip Edge", value: `${breakdown.dripEdgeLinFt} lin ft` },
-                    { label: "Starter Shingles", value: `${breakdown.starterLinFt} lin ft (${breakdown.starterBundles} bundles)` },
-                    ...(breakdown.stepFlashingLinFt > 0 ? [{ label: "Step Flashing", value: `${breakdown.stepFlashingLinFt} lin ft` }] : []),
+                    { label: `${preset.label} (incl. waste)`, value: `${presetBreakdown.coverageUnitsWithWaste} ${preset.unitNamePlural}` },
+                    ...(selectedPreset === "asphalt_shingle" ? [{ label: "Underlayment", value: `${presetBreakdown.shingleSquares} squares` }] : []),
+                    { label: presetBreakdown.ridgeCapType ?? "Ridge & Hip Cap", value: `${presetBreakdown.ridgeHipLinFt} lin ft` },
+                    { label: "Drip Edge", value: `${presetBreakdown.dripEdgeLinFt} lin ft` },
+                    ...(selectedPreset === "asphalt_shingle" ? [{ label: "Starter Shingles", value: `${presetBreakdown.starterLinFt} lin ft (${presetBreakdown.starterBundles} bundles)` }] : []),
+                    ...(presetBreakdown.stepFlashingLinFt > 0 ? [{ label: "Step Flashing", value: `${presetBreakdown.stepFlashingLinFt} lin ft` }] : []),
                   ].map((item, i) => (
                     <div key={i} className="flex items-center justify-between py-2 border-b border-border/30 last:border-0">
                       <span className="text-sm text-muted-foreground">{item.label}</span>

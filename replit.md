@@ -40,11 +40,18 @@ Skywalk is a web-based roof measurement addon for ServiceM8 that uses the Google
 - **Authentication:** `useAuth()` hook manages user state via React Query
 - **Measurement Tracking:** UI shows `X/10 measurements used` in sidebar
 
+### Material Presets
+- **4 presets:** Colorbond Steel, Concrete Tile, Terracotta Tile, Asphalt Shingle
+- Each preset defines: unit name, coverage per unit (sq ft), overlap factor, ridge/hip cap types
+- Preset selector available on measurement detail page and public roof report page
+- PDF report reflects selected material type and adjusted quantities
+- Per-face waste calculation considers: hip/ridge ratio, valley count, segment count, pitch, face area
+
 ### Database Schema
 - **users table:** id, email (unique), password (SHA256), isAdmin (0/1), measurementsUsed, measurementsLimit, teamId (nullable FK), teamRole (owner/member), createdAt, updatedAt
 - **teams table:** id, name, ownerId, measurementsUsed, measurementsLimit, createdAt
 - **team_invitations table:** id, teamId, email, token (unique), status (pending/accepted), createdAt
-- **measurements table:** id, userId (nullable), address, jobId (optional), totalSqFt, pitchData, diagramUrl, roofGeometry (JSONB), roofingBreakdown (JSONB), wasteFactor, imageryDate (text, nullable — YYYY-MM-DD from Google Solar API), shareToken (unique, auto-generated on creation), pricingTier, costEstimates (JSONB array), createdAt
+- **measurements table:** id, userId (nullable), address, jobId (optional), totalSqFt, pitchData, diagramUrl, roofGeometry (JSONB with valleyCount), roofingBreakdown (JSONB with materialPreset, coverageUnits, perFaceWaste), wasteFactor, imageryDate (text, nullable — YYYY-MM-DD from Google Solar API), shareToken (unique, auto-generated on creation), pricingTier, costEstimates (JSONB array), createdAt
 - **material_prices table:** id, tier (good/better/best), material (shingles/underlayment/etc.), pricePerUnit, updatedAt
 
 ## Google Solar API Integration

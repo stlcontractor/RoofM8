@@ -1,25 +1,52 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ChevronDown, ChevronUp, Package, Download, Plus, Trash2, Save } from "lucide-react";
 import { useUpdatePipeBoots } from "@/hooks/use-measurements";
-import type { RoofingBreakdown, PipeBoot, Measurement } from "@shared/schema";
+import type { RoofingBreakdown, PipeBoot, Measurement, RoofGeometry, MaterialPresetName } from "@shared/schema";
+import { materialPresetsData, materialPresetNames } from "@shared/schema";
 import { generatePDF, generatePDFBase64 } from "@/lib/pdf-generator";
 import { useToast } from "@/hooks/use-toast";
 
 const PIPE_BOOT_SIZES = ['1½"', '2"', '3"', '4"'];
 
+function computePresetBreakdown(
+  baseBreakdown: RoofingBreakdown,
+  geometry: RoofGeometry | null,
+  presetName: MaterialPresetName
+): RoofingBreakdown {
+  const preset = materialPresetsData[presetName];
+  const totalArea = geometry?.totalAreaSqFt ?? baseBreakdown.shingleSquares * 100;
+  const wasteFactor = baseBreakdown.wasteFactor;
+
+  const totalAreaWithWaste = totalArea * (1 + wasteFactor) * preset.overlapFactor;
+  const coverageUnits = Math.round((totalArea / preset.coveragePerUnitSqFt) * preset.overlapFactor * 100) / 100;
+  const coverageUnitsWithWaste = Math.ceil(totalAreaWithWaste / preset.coveragePerUnitSqFt);
+
+  return {
+    ...baseBreakdown,
+    materialPreset: preset.id,
+    coverageUnits,
+    coverageUnitsWithWaste,
+    coverageUnitName: preset.unitNamePlural,
+    ridgeCapType: preset.ridgeCapType,
+    hipCapType: preset.hipCapType,
+  };
+}
+
 export function MaterialsBreakdown({ measurement }: { measurement: Measurement }) {
   const breakdown = measurement.roofingBreakdown as RoofingBreakdown | null;
+  const geometry = measurement.roofGeometry as RoofGeometry | null;
   const [isOpen, setIsOpen] = useState(true);
-  const [isComplex, setIsComplex] = useState(false);
+  const [selectedPreset, setSelectedPreset] = useState<MaterialPresetName>(
+    (breakdown?.materialPreset as MaterialPresetName) || "asphalt_shingle"
+  );
   const [pipeBoots, setPipeBoots] = useState<PipeBoot[]>(
     breakdown?.pipeBoots || []
   );
@@ -35,10 +62,18 @@ export function MaterialsBreakdown({ measurement }: { measurement: Measurement }
   const updatePipeBoots = useUpdatePipeBoots();
   const { toast } = useToast();
 
-  if (!breakdown) return null;
+  const presetBreakdown = useMemo(() => {
+    if (!breakdown) return null;
+    return computePresetBreakdown(breakdown, geometry, selectedPreset);
+  }, [breakdown, geometry, selectedPreset]);
 
-  const wasteFactor = isComplex ? 0.15 : 0.10;
-  const adjustedSquares = Math.round(breakdown.shingleSquares * (1 + wasteFactor) * 100) / 100;
+  if (!breakdown || !presetBreakdown) return null;
+
+  const wasteFactor = presetBreakdown.wasteFactor;
+  const wastePercent = Math.round(wasteFactor * 100);
+  const adjustedSquares = presetBreakdown.shingleSquaresWithWaste;
+  const preset = materialPresetsData[selectedPreset] ?? materialPresetsData.asphalt_shingle;
+  const isAsphalt = selectedPreset === "asphalt_shingle";
 
   const handleAddPipeBoot = () => {
     const usedSizes = pipeBoots.map(b => b.size);
@@ -73,12 +108,13 @@ export function MaterialsBreakdown({ measurement }: { measurement: Measurement }
   const handleDownloadPdf = async () => {
     setIsGeneratingPdf(true);
     try {
-      await generatePDF(measurement, { ...breakdown, wasteFactor, shingleSquaresWithWaste: adjustedSquares, pipeBoots });
+      const pdfBreakdown = { ...presetBreakdown, pipeBoots };
+      await generatePDF(measurement, pdfBreakdown);
       toast({ title: "PDF Downloaded", description: "Your materials breakdown report has been saved." });
 
       if (measurement.jobId) {
         try {
-          const pdfBase64 = await generatePDFBase64(measurement, { ...breakdown, wasteFactor, shingleSquaresWithWaste: adjustedSquares, pipeBoots });
+          const pdfBase64 = await generatePDFBase64(measurement, pdfBreakdown);
           const res = await fetch(`/api/measurements/${measurement.id}/post-diary`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -109,6 +145,7 @@ export function MaterialsBreakdown({ measurement }: { measurement: Measurement }
   };
 
   const totalPipeBootCount = pipeBoots.reduce((sum, b) => sum + b.quantity, 0);
+  const perFaceWaste = presetBreakdown.perFaceWaste ?? [];
 
   return (
     <Collapsible open={isOpen} onOpenChange={setIsOpen}>
@@ -148,23 +185,35 @@ export function MaterialsBreakdown({ measurement }: { measurement: Measurement }
 
         <CollapsibleContent>
           <CardContent className="space-y-6">
-            <div className="flex items-center gap-4 p-4 bg-secondary/30 rounded-xl border border-border/50">
-              <Label htmlFor="waste-toggle" className="text-sm font-medium" data-testid="label-waste-factor">
-                Waste Factor
-              </Label>
+            <div className="flex flex-wrap items-center gap-4 p-4 bg-secondary/30 rounded-xl border border-border/50">
               <div className="flex items-center gap-3">
-                <span className={`text-sm ${!isComplex ? 'font-semibold text-primary' : 'text-muted-foreground'}`}>
-                  Standard (10%)
-                </span>
-                <Switch
-                  id="waste-toggle"
-                  checked={isComplex}
-                  onCheckedChange={setIsComplex}
-                  data-testid="switch-waste-factor"
-                />
-                <span className={`text-sm ${isComplex ? 'font-semibold text-primary' : 'text-muted-foreground'}`}>
-                  Hip/Complex (15%)
-                </span>
+                <Label htmlFor="material-preset" className="text-sm font-medium" data-testid="label-material-preset">
+                  Material Type
+                </Label>
+                <Select
+                  value={selectedPreset}
+                  onValueChange={(val) => setSelectedPreset(val as MaterialPresetName)}
+                >
+                  <SelectTrigger className="w-[200px]" id="material-preset" data-testid="select-material-preset">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {materialPresetNames.map((name) => (
+                      <SelectItem key={name} value={name} data-testid={`option-preset-${name}`}>
+                        {materialPresetsData[name].label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Label className="text-sm font-medium" data-testid="label-waste-factor">
+                  Waste Factor
+                </Label>
+                <Badge variant="secondary" className="text-xs" data-testid="badge-waste-factor">
+                  {wastePercent}%
+                </Badge>
               </div>
             </div>
 
@@ -178,26 +227,43 @@ export function MaterialsBreakdown({ measurement }: { measurement: Measurement }
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  <TableRow className="hover:bg-primary/5 transition-colors" data-testid="row-shingles">
+                  <TableRow className="hover:bg-primary/5 transition-colors" data-testid="row-coverage-units">
                     <TableCell className="font-medium">
                       <div>
-                        Shingles
-                        <Badge variant="secondary" className="ml-2 text-xs" data-testid="badge-waste-factor">
-                          {isComplex ? "15%" : "10%"} waste
+                        {preset.label}
+                        <Badge variant="secondary" className="ml-2 text-xs" data-testid="badge-waste-percent">
+                          {wastePercent}% waste
                         </Badge>
                       </div>
                       <div className="text-xs text-muted-foreground mt-1">
-                        Base: {breakdown.shingleSquares} squares
+                        Base: {presetBreakdown.coverageUnits} {preset.unitNamePlural}
                       </div>
                     </TableCell>
-                    <TableCell className="text-right font-mono text-lg font-semibold" data-testid="text-shingle-squares">
-                      {adjustedSquares}
+                    <TableCell className="text-right font-mono text-lg font-semibold" data-testid="text-coverage-units">
+                      {presetBreakdown.coverageUnitsWithWaste}
                     </TableCell>
-                    <TableCell className="text-right text-muted-foreground">squares</TableCell>
+                    <TableCell className="text-right text-muted-foreground">{preset.unitNamePlural}</TableCell>
                   </TableRow>
 
+                  {isAsphalt && (
+                    <TableRow className="hover:bg-primary/5 transition-colors" data-testid="row-shingles">
+                      <TableCell className="font-medium">
+                        <div>Shingles (squares)</div>
+                        <div className="text-xs text-muted-foreground mt-1">
+                          Base: {breakdown.shingleSquares} squares
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-right font-mono text-lg font-semibold" data-testid="text-shingle-squares">
+                        {adjustedSquares}
+                      </TableCell>
+                      <TableCell className="text-right text-muted-foreground">squares</TableCell>
+                    </TableRow>
+                  )}
+
                   <TableRow className="hover:bg-primary/5 transition-colors" data-testid="row-ridge-hip">
-                    <TableCell className="font-medium">Ridge & Hip Cap</TableCell>
+                    <TableCell className="font-medium">
+                      <div>{presetBreakdown.ridgeCapType ?? "Ridge & Hip Cap"}</div>
+                    </TableCell>
                     <TableCell className="text-right font-mono text-lg font-semibold" data-testid="text-ridge-hip">
                       {breakdown.ridgeHipLinFt}
                     </TableCell>
@@ -212,18 +278,20 @@ export function MaterialsBreakdown({ measurement }: { measurement: Measurement }
                     <TableCell className="text-right text-muted-foreground">linear ft</TableCell>
                   </TableRow>
 
-                  <TableRow className="hover:bg-primary/5 transition-colors" data-testid="row-starter">
-                    <TableCell className="font-medium">
-                      <div>Starter Shingles</div>
-                      <div className="text-xs text-muted-foreground mt-1">
-                        {breakdown.starterLinFt} lin ft = {breakdown.starterBundles} bundle{breakdown.starterBundles !== 1 ? 's' : ''}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-lg font-semibold" data-testid="text-starter-bundles">
-                      {breakdown.starterBundles}
-                    </TableCell>
-                    <TableCell className="text-right text-muted-foreground">bundles</TableCell>
-                  </TableRow>
+                  {isAsphalt && (
+                    <TableRow className="hover:bg-primary/5 transition-colors" data-testid="row-starter">
+                      <TableCell className="font-medium">
+                        <div>Starter Shingles</div>
+                        <div className="text-xs text-muted-foreground mt-1">
+                          {breakdown.starterLinFt} lin ft = {breakdown.starterBundles} bundle{breakdown.starterBundles !== 1 ? 's' : ''}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-right font-mono text-lg font-semibold" data-testid="text-starter-bundles">
+                        {breakdown.starterBundles}
+                      </TableCell>
+                      <TableCell className="text-right text-muted-foreground">bundles</TableCell>
+                    </TableRow>
+                  )}
 
                   <TableRow className="hover:bg-primary/5 transition-colors" data-testid="row-step-flashing">
                     <TableCell className="font-medium">Step Flashing</TableCell>
@@ -235,6 +303,36 @@ export function MaterialsBreakdown({ measurement }: { measurement: Measurement }
                 </TableBody>
               </Table>
             </div>
+
+            {perFaceWaste.length > 0 && (
+              <div className="space-y-3">
+                <h4 className="font-semibold text-sm">Per-Face Waste Breakdown</h4>
+                <div className="rounded-xl border border-border overflow-hidden">
+                  <Table>
+                    <TableHeader className="bg-secondary/50">
+                      <TableRow>
+                        <TableHead className="font-semibold">Face</TableHead>
+                        <TableHead className="text-right font-semibold">Area</TableHead>
+                        <TableHead className="text-right font-semibold">Waste %</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {perFaceWaste.map((face, idx) => (
+                        <TableRow key={idx} data-testid={`row-face-waste-${idx}`}>
+                          <TableCell className="font-medium">{face.orientation}</TableCell>
+                          <TableCell className="text-right font-mono">{face.areaSqFt.toLocaleString()} ft²</TableCell>
+                          <TableCell className="text-right">
+                            <Badge variant={face.wastePercent >= 0.15 ? "destructive" : "secondary"} className="text-xs">
+                              {Math.round(face.wastePercent * 100)}%
+                            </Badge>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+            )}
 
             <div className="space-y-3">
               <div className="flex items-center justify-between">

@@ -1,5 +1,6 @@
 import { jsPDF } from "jspdf";
-import type { Measurement, RoofingBreakdown, CompanySettings } from "@shared/schema";
+import type { Measurement, RoofingBreakdown, CompanySettings, MaterialPresetName } from "@shared/schema";
+import { materialPresetsData } from "@shared/schema";
 
 async function fetchImageAsDataUrl(url: string): Promise<string | null> {
   try {
@@ -83,7 +84,12 @@ async function buildPDF(
 
   // ── Job info block ─────────────────────────────────────────────────────────
   const hasValidImageryDate = !!(measurement.imageryDate && !isNaN(new Date(measurement.imageryDate + "T00:00:00").getTime()));
-  const jobBlockHeight = 23 + (measurement.jobId ? 7 : 0) + (hasValidImageryDate ? 7 : 0);
+  const wastePercent = Math.round((breakdown.wasteFactor ?? 0.10) * 100);
+  const wasteLabel = `${wastePercent}%`;
+  const presetId = breakdown.materialPreset as MaterialPresetName | undefined;
+  const presetLabel = presetId && materialPresetsData[presetId] ? materialPresetsData[presetId].label : "Asphalt Shingle";
+  
+  const jobBlockHeight = 23 + (measurement.jobId ? 7 : 0) + (hasValidImageryDate ? 7 : 0) + 7 + 7; // Base + ID + Imagery + Material + Waste
   doc.setFillColor(245, 247, 255);
   doc.roundedRect(margin, y - 5, contentWidth, jobBlockHeight, 3, 3, "F");
 
@@ -113,7 +119,7 @@ async function buildPDF(
     const imgDate = new Date(measurement.imageryDate + "T00:00:00");
     infoRow("Imagery Date:", imgDate.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }));
   }
-  const wasteLabel = (breakdown.wasteFactor ?? 0.10) >= 0.15 ? "Hip/Complex (15%)" : "Standard (10%)";
+  infoRow("Material:", presetLabel);
   infoRow("Waste Factor:", wasteLabel);
 
   y += 8;
@@ -156,11 +162,12 @@ async function buildPDF(
   y += 10;
 
   const boxW = (contentWidth - 6) / 2;
+  const presetData = presetId && materialPresetsData[presetId] ? materialPresetsData[presetId] : materialPresetsData.asphalt_shingle;
   const summaryItems = [
-    { label: "Shingles (incl. waste)", value: `${breakdown.shingleSquaresWithWaste}`, unit: "squares" },
-    { label: "Ridge & Hip Cap", value: `${breakdown.ridgeHipLinFt}`, unit: "lin ft" },
+    { label: `${presetLabel} (incl. waste)`, value: `${breakdown.coverageUnitsWithWaste ?? breakdown.shingleSquaresWithWaste}`, unit: presetData.unitNamePlural },
+    { label: breakdown.ridgeCapType ?? "Ridge & Hip Cap", value: `${breakdown.ridgeHipLinFt}`, unit: "lin ft" },
     { label: "Drip Edge", value: `${breakdown.dripEdgeLinFt}`, unit: "lin ft" },
-    { label: "Starter Shingles", value: `${breakdown.starterLinFt}`, unit: "lin ft" },
+    ...(presetId === "asphalt_shingle" || !presetId ? [{ label: "Starter Shingles", value: `${breakdown.starterLinFt}`, unit: "lin ft" }] : []),
   ];
 
   let boxX = margin;
@@ -189,11 +196,13 @@ async function buildPDF(
   }
   y += 26;
 
-  doc.setFontSize(8);
-  doc.setFont("helvetica", "italic");
-  doc.setTextColor(100, 100, 100);
-  doc.text(`Starter shingles: ${breakdown.starterBundles} bundle${breakdown.starterBundles !== 1 ? "s" : ""} (${breakdown.starterLinFt} lin ft @ 105 lin ft/bundle)`, margin, y);
-  y += 10;
+  if (presetId === "asphalt_shingle" || !presetId) {
+    doc.setFontSize(8);
+    doc.setFont("helvetica", "italic");
+    doc.setTextColor(100, 100, 100);
+    doc.text(`Starter shingles: ${breakdown.starterBundles} bundle${breakdown.starterBundles !== 1 ? "s" : ""} (${breakdown.starterLinFt} lin ft @ 105 lin ft/bundle)`, margin, y);
+    y += 10;
+  }
 
   // ── Full materials table ───────────────────────────────────────────────────
   checkPage(70);
@@ -219,11 +228,11 @@ async function buildPDF(
   y += 10;
 
   const matRows: [string, string, string, string][] = [
-    ["Shingles (incl. waste)", `${breakdown.shingleSquaresWithWaste}`, "squares", `${wasteLabel} waste`],
-    ["Underlayment", `${breakdown.shingleSquares}`, "squares", "Base area"],
-    ["Ridge & Hip Cap", `${breakdown.ridgeHipLinFt}`, "lin ft", ""],
+    [`${presetLabel} (incl. waste)`, `${breakdown.coverageUnitsWithWaste ?? breakdown.shingleSquaresWithWaste}`, presetData.unitNamePlural, `${wasteLabel} waste`],
+    ...(presetId === "asphalt_shingle" || !presetId ? [["Underlayment", `${breakdown.shingleSquares}`, "squares", "Base area"] as [string, string, string, string]] : []),
+    [breakdown.ridgeCapType ?? "Ridge & Hip Cap", `${breakdown.ridgeHipLinFt}`, "lin ft", ""],
     ["Drip Edge", `${breakdown.dripEdgeLinFt}`, "lin ft", "Eave perimeter"],
-    ["Starter Shingles", `${breakdown.starterLinFt}`, "lin ft", `${breakdown.starterBundles} bundles`],
+    ...(presetId === "asphalt_shingle" || !presetId ? [["Starter Shingles", `${breakdown.starterLinFt}`, "lin ft", `${breakdown.starterBundles} bundles`] as [string, string, string, string]] : []),
   ];
   if (breakdown.stepFlashingLinFt > 0) {
     matRows.push(["Step Flashing", `${breakdown.stepFlashingLinFt}`, "lin ft", "Wall intersections"]);
@@ -341,7 +350,7 @@ async function buildPDF(
   doc.setFontSize(9);
   const statRows: [string, string][] = [
     ["Total Roof Area", `${measurement.totalSqFt.toLocaleString()} sq ft (${breakdown.shingleSquares} squares)`],
-    ["Shingles Required (with waste)", `${breakdown.shingleSquaresWithWaste} squares`],
+    [`${presetLabel} Required (with waste)`, `${breakdown.coverageUnitsWithWaste ?? breakdown.shingleSquaresWithWaste} ${presetData.unitNamePlural}`],
   ];
 
   statRows.forEach((row, idx) => {

@@ -1,13 +1,75 @@
-import type { RoofGeometry, RoofingBreakdown, PipeBoot } from "@shared/schema";
+import type { RoofGeometry, RoofingBreakdown, PipeBoot, MaterialPreset, MaterialPresetName } from "@shared/schema";
+import { materialPresetsData } from "@shared/schema";
 
 const STARTER_SHINGLES_PER_BUNDLE_LIN_FT = 105;
 
+export function computePerFaceWaste(geometry: RoofGeometry): { orientation: string; areaSqFt: number; wastePercent: number }[] {
+  const segments = geometry.segments ?? [];
+  if (segments.length === 0) return [];
+
+  const hipFt = geometry.hipLinFt ?? 0;
+  const ridgeFt = geometry.ridgeLinFt ?? 1;
+  const valleyCount = geometry.valleyCount ?? 0;
+  const hipRidgeRatio = hipFt / Math.max(ridgeFt, 1);
+
+  const pitches = segments.map(s => s.pitchDegrees);
+  const uniquePitches = new Set(pitches.map(p => Math.round(p)));
+
+  return segments.map((seg) => {
+    let waste = 0.05;
+
+    const hipContribution = Math.min(hipRidgeRatio * 0.08, 0.10);
+    waste += hipContribution;
+
+    if (valleyCount > 0) {
+      waste += Math.min(valleyCount * 0.015, 0.06);
+    }
+
+    if (uniquePitches.size >= 3) {
+      waste += 0.02;
+    }
+
+    if (seg.areaSqFt < 100) {
+      waste += 0.04;
+    } else if (seg.areaSqFt < 250) {
+      waste += 0.02;
+    }
+
+    if (seg.pitchDegrees > 35) {
+      waste += 0.02;
+    }
+
+    waste = Math.round(Math.min(waste, 0.25) * 1000) / 1000;
+
+    return {
+      orientation: seg.orientation,
+      areaSqFt: seg.areaSqFt,
+      wastePercent: waste,
+    };
+  });
+}
+
+export function computeOverallWaste(geometry: RoofGeometry): number {
+  const perFace = computePerFaceWaste(geometry);
+  if (perFace.length === 0) {
+    return detectRoofComplexity(geometry).suggestedWaste;
+  }
+  const totalArea = perFace.reduce((s, f) => s + f.areaSqFt, 0);
+  if (totalArea === 0) return 0.10;
+  const weightedWaste = perFace.reduce((s, f) => s + f.wastePercent * f.areaSqFt, 0) / totalArea;
+  return Math.round(weightedWaste * 1000) / 1000;
+}
+
 export function calculateRoofingBreakdown(
   geometry: RoofGeometry,
-  wasteFactor: number = 0.10
+  wasteFactor?: number,
+  presetName?: MaterialPresetName
 ): RoofingBreakdown {
+  const effectiveWaste = wasteFactor ?? 0.10;
+  const preset = presetName ? materialPresetsData[presetName] : materialPresetsData.asphalt_shingle;
+
   const shingleSquares = Math.round((geometry.totalAreaSqFt / 100) * 100) / 100;
-  const shingleSquaresWithWaste = Math.round(shingleSquares * (1 + wasteFactor) * 100) / 100;
+  const shingleSquaresWithWaste = Math.round(shingleSquares * (1 + effectiveWaste) * 100) / 100;
 
   const ridgeHipLinFt = geometry.ridgeLinFt + geometry.hipLinFt;
   const dripEdgeLinFt = geometry.eavePerimeterLinFt;
@@ -17,9 +79,16 @@ export function calculateRoofingBreakdown(
   const pipeBoots = estimatePipeBoots(geometry.totalAreaSqFt);
   const stepFlashingLinFt = geometry.wallIntersectionLinFt;
 
+  const totalAreaWithWaste = geometry.totalAreaSqFt * (1 + effectiveWaste) * preset.overlapFactor;
+  const coverageUnitsRaw = totalAreaWithWaste / preset.coveragePerUnitSqFt;
+  const coverageUnits = Math.round((geometry.totalAreaSqFt / preset.coveragePerUnitSqFt) * preset.overlapFactor * 100) / 100;
+  const coverageUnitsWithWaste = Math.ceil(coverageUnitsRaw);
+
+  const perFaceWaste = computePerFaceWaste(geometry);
+
   return {
     shingleSquares,
-    wasteFactor,
+    wasteFactor: effectiveWaste,
     shingleSquaresWithWaste,
     ridgeHipLinFt,
     dripEdgeLinFt,
@@ -27,6 +96,13 @@ export function calculateRoofingBreakdown(
     starterBundles,
     pipeBoots,
     stepFlashingLinFt,
+    materialPreset: preset.id,
+    coverageUnits,
+    coverageUnitsWithWaste,
+    coverageUnitName: preset.unitNamePlural,
+    ridgeCapType: preset.ridgeCapType,
+    hipCapType: preset.hipCapType,
+    perFaceWaste,
   };
 }
 
@@ -44,14 +120,30 @@ export function recalculateWithWaste(
   breakdown: RoofingBreakdown,
   newWasteFactor: number
 ): RoofingBreakdown {
+  const shingleSquaresWithWaste = Math.round(breakdown.shingleSquares * (1 + newWasteFactor) * 100) / 100;
+  const presetName = (breakdown.materialPreset as MaterialPresetName) || "asphalt_shingle";
+  const preset = materialPresetsData[presetName] ?? materialPresetsData.asphalt_shingle;
+  const totalArea = breakdown.shingleSquares * 100;
+  const totalAreaWithWaste = totalArea * (1 + newWasteFactor) * preset.overlapFactor;
+  const coverageUnits = Math.round((totalArea / preset.coveragePerUnitSqFt) * preset.overlapFactor * 100) / 100;
+  const coverageUnitsWithWaste = Math.ceil(totalAreaWithWaste / preset.coveragePerUnitSqFt);
+
   return {
     ...breakdown,
     wasteFactor: newWasteFactor,
-    shingleSquaresWithWaste: Math.round(breakdown.shingleSquares * (1 + newWasteFactor) * 100) / 100,
+    shingleSquaresWithWaste,
+    coverageUnits,
+    coverageUnitsWithWaste,
   };
 }
 
-// ── Roof complexity detection ──────────────────────────────────────────────
+export function recalculateWithPreset(
+  geometry: RoofGeometry,
+  presetName: MaterialPresetName
+): RoofingBreakdown {
+  return calculateRoofingBreakdown(geometry, undefined, presetName);
+}
+
 export function detectRoofComplexity(geometry: RoofGeometry): { isComplex: boolean; suggestedWaste: number; reason: string } {
   const segments = geometry.segments ?? [];
   if (segments.length === 0) {
