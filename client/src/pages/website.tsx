@@ -3,15 +3,11 @@ import { useLocation } from "wouter";
 import {
   Satellite, Play, Pause, CheckCircle, ArrowRight, ChevronRight,
   Ruler, FileText, Layers, Zap, Shield, Globe,
-  Star, Menu, X, Sun, Moon
+  Star, Menu, X, Sun, Moon, BarChart3, Map, ClipboardList, Package
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import demoVideoSrc from "@assets/generated_videos/skywalk_demo.mp4";
-import screenshotSatellite from "@assets/generated_images/screenshot_satellite.png";
-import screenshotDashboard from "@assets/generated_images/screenshot_dashboard.png";
-import screenshotReport from "@assets/generated_images/screenshot_report.png";
-import screenshotMaterials from "@assets/generated_images/screenshot_materials.png";
 
 function ThemeToggle() {
   const [dark, setDark] = useState(document.documentElement.classList.contains("dark"));
@@ -206,11 +202,35 @@ function DemoSection() {
 }
 
 function ScreenshotsSection() {
-  const screenshots = [
-    { title: "Satellite Roof View", desc: "High-resolution satellite imagery showing detected roof segments with labeled orientations.", img: screenshotSatellite },
-    { title: "Measurement Dashboard", desc: "Complete area breakdown with pitch analysis, square footage, and multiplier factors.", img: screenshotDashboard },
-    { title: "Materials Estimate", desc: "Detailed roofing materials breakdown including sheets, ridge capping, and screws.", img: screenshotMaterials },
-    { title: "PDF Report", desc: "Professional PDF report ready to download and share with clients or your team.", img: screenshotReport },
+  const items = [
+    {
+      icon: Map,
+      title: "Satellite Roof View",
+      desc: "High-resolution satellite imagery with detected roof segments, labeled orientations, and precise boundary outlines.",
+      details: ["Segment detection", "Compass orientation", "Boundary mapping"],
+      color: "from-blue-500 to-cyan-500",
+    },
+    {
+      icon: BarChart3,
+      title: "Measurement Dashboard",
+      desc: "Complete area breakdown with pitch analysis, square footage, and multiplier factors for every roof face.",
+      details: ["Per-face sq ft", "Pitch multipliers", "Total area calc"],
+      color: "from-violet-500 to-purple-500",
+    },
+    {
+      icon: Package,
+      title: "Materials Estimate",
+      desc: "Detailed roofing materials breakdown — metal sheets, ridge capping, screws, and waste calculations by material type.",
+      details: ["Sheet quantities", "Ridge capping", "Waste factors"],
+      color: "from-orange-500 to-red-500",
+    },
+    {
+      icon: ClipboardList,
+      title: "PDF Report",
+      desc: "Professional, branded PDF report with full measurement data — ready to download, email, or share with clients.",
+      details: ["Downloadable PDF", "Email delivery", "Shareable link"],
+      color: "from-emerald-500 to-green-500",
+    },
   ];
 
   return (
@@ -219,19 +239,33 @@ function ScreenshotsSection() {
         <div className="text-center mb-12">
           <h2 className="text-3xl sm:text-4xl font-bold text-foreground mb-4">What You'll Get</h2>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            From satellite imagery to professional reports — see every step of the process.
+            From satellite imagery to professional reports — every step of the process.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          {screenshots.map((s, i) => (
-            <div key={i} className="group" data-testid={`screenshot-${i}`}>
-              <div className="aspect-[16/10] rounded-xl border border-border/50 overflow-hidden mb-4 shadow-soft hover:shadow-elevated transition-shadow">
-                <img src={s.img} alt={s.title} className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500" loading="lazy" />
-              </div>
-              <h3 className="font-semibold text-foreground mb-1">{s.title}</h3>
-              <p className="text-sm text-muted-foreground">{s.desc}</p>
-            </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {items.map((item, i) => (
+            <Card key={i} className="border-border/50 hover:shadow-elevated transition-all duration-300 overflow-hidden group" data-testid={`screenshot-${i}`}>
+              <CardContent className="p-0">
+                <div className={`h-40 bg-gradient-to-br ${item.color} flex items-center justify-center relative overflow-hidden`}>
+                  <div className="absolute inset-0 bg-black/10" />
+                  <item.icon className="w-16 h-16 text-white/90 relative z-10 group-hover:scale-110 transition-transform duration-300" />
+                  <div className="absolute -bottom-6 -right-6 w-24 h-24 bg-white/10 rounded-full" />
+                  <div className="absolute -top-4 -left-4 w-16 h-16 bg-white/10 rounded-full" />
+                </div>
+                <div className="p-6">
+                  <h3 className="font-semibold text-lg text-foreground mb-2">{item.title}</h3>
+                  <p className="text-sm text-muted-foreground leading-relaxed mb-4">{item.desc}</p>
+                  <div className="flex flex-wrap gap-2">
+                    {item.details.map((d, j) => (
+                      <span key={j} className="text-xs font-medium bg-muted px-2.5 py-1 rounded-full text-muted-foreground">
+                        {d}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
           ))}
         </div>
       </div>
