@@ -61,7 +61,10 @@ function Navbar() {
       </div>
 
       {open && (
-        <div className="md:hidden border-t border-border bg-background px-4 pb-4 pt-2 space-y-2 animate-fade-in">
+        <div className="fixed inset-0 top-16 bg-black/40 z-40 md:hidden" onClick={() => setOpen(false)} data-testid="backdrop-mobile-menu" />
+      )}
+      {open && (
+        <div className="md:hidden border-t border-border bg-background px-4 pb-4 pt-2 space-y-2 animate-fade-in relative z-50">
           <a href="#features" className="block py-2 text-sm font-medium text-muted-foreground" onClick={() => setOpen(false)}>Features</a>
           <a href="#demo" className="block py-2 text-sm font-medium text-muted-foreground" onClick={() => setOpen(false)}>How It Works</a>
           <a href="#pricing" className="block py-2 text-sm font-medium text-muted-foreground" onClick={() => setOpen(false)}>Pricing</a>
@@ -466,6 +469,38 @@ function Footer() {
 export default function Website() {
   useEffect(() => {
     document.title = "Skywalk — Satellite Roof Measurement";
+
+    const ogTags: Record<string, string> = {
+      "og:title": "Skywalk — Satellite Roof Measurement",
+      "og:description": "Get instant, accurate roof measurements from satellite imagery. Area breakdowns, pitch analysis, and materials estimates — delivered in seconds.",
+      "og:type": "website",
+      "og:url": window.location.origin,
+    };
+
+    const cleanupTags: HTMLMetaElement[] = [];
+    Object.entries(ogTags).forEach(([property, content]) => {
+      let tag = document.querySelector<HTMLMetaElement>(`meta[property="${property}"]`);
+      if (!tag) {
+        tag = document.createElement("meta");
+        tag.setAttribute("property", property);
+        document.head.appendChild(tag);
+        cleanupTags.push(tag);
+      }
+      tag.setAttribute("content", content);
+    });
+
+    let descTag = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+    if (!descTag) {
+      descTag = document.createElement("meta");
+      descTag.setAttribute("name", "description");
+      document.head.appendChild(descTag);
+      cleanupTags.push(descTag);
+    }
+    descTag.setAttribute("content", ogTags["og:description"]);
+
+    return () => {
+      cleanupTags.forEach((tag) => tag.remove());
+    };
   }, []);
 
   return (

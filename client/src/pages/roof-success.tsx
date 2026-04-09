@@ -138,18 +138,50 @@ export default function RoofSuccess() {
     });
   }
 
+  const progressSteps = [
+    { label: "Locating property...", duration: 3000 },
+    { label: "Fetching satellite imagery...", duration: 4000 },
+    { label: "Detecting roof segments...", duration: 5000 },
+    { label: "Calculating pitch angles...", duration: 4000 },
+    { label: "Computing measurements...", duration: 4000 },
+    { label: "Generating materials estimate...", duration: 3000 },
+    { label: "Finalizing report...", duration: 6000 },
+  ];
+
+  const [progressIdx, setProgressIdx] = useState(0);
+
+  useEffect(() => {
+    if (!loading) return;
+    const step = progressSteps[progressIdx];
+    if (!step) return;
+    const timer = setTimeout(() => {
+      setProgressIdx((prev) => Math.min(prev + 1, progressSteps.length - 1));
+    }, step.duration);
+    return () => clearTimeout(timer);
+  }, [loading, progressIdx]);
+
   if (loading) {
+    const progressPercent = Math.min(((progressIdx + 1) / progressSteps.length) * 100, 95);
     return (
       <div className="min-h-screen bg-gradient-to-b from-blue-50 via-white to-slate-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 flex flex-col items-center justify-center px-4">
-          <div className="text-center space-y-4">
+        <div className="text-center space-y-6 max-w-sm w-full">
           <div className="w-16 h-16 rounded-full bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center mx-auto">
             <Satellite className="w-8 h-8 text-blue-600 dark:text-blue-400 animate-pulse" />
           </div>
-          <h1 className="text-xl font-bold text-foreground">Measuring Your Roof...</h1>
-          <p className="text-sm text-muted-foreground max-w-xs">
-            Our satellite system is analyzing the property. This usually takes a few seconds.
-          </p>
-          <Loader2 className="w-6 h-6 animate-spin text-blue-600 mx-auto" />
+          <h1 className="text-xl font-bold text-foreground" data-testid="text-loading-title">Measuring Your Roof...</h1>
+          <div className="space-y-3">
+            <div className="w-full bg-secondary/50 rounded-full h-2 overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-blue-500 to-indigo-500 rounded-full transition-all duration-1000 ease-out"
+                style={{ width: `${progressPercent}%` }}
+                data-testid="progress-bar"
+              />
+            </div>
+            <p className="text-sm text-muted-foreground animate-pulse" data-testid="text-loading-step">
+              {progressSteps[progressIdx]?.label ?? "Processing..."}
+            </p>
+          </div>
+          <Loader2 className="w-5 h-5 animate-spin text-blue-600 mx-auto" />
         </div>
       </div>
     );

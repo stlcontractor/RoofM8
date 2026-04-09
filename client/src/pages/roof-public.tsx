@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Satellite, MapPin, FileText, CreditCard, ArrowRight, Shield } from "lucide-react";
+import { Satellite, MapPin, FileText, CreditCard, ArrowRight, Shield, CheckCircle, ChevronDown, ChevronUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -10,6 +10,7 @@ export default function RoofPublic() {
   const [email, setEmail] = useState("");
   const [address, setAddress] = useState("");
   const [loading, setLoading] = useState(false);
+  const [showIncludes, setShowIncludes] = useState(false);
   const { toast } = useToast();
 
 
@@ -53,12 +54,12 @@ export default function RoofPublic() {
     <>
       <div className="min-h-screen bg-gradient-to-b from-blue-50 via-white to-slate-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950">
         <header className="px-4 py-4 flex items-center justify-between max-w-2xl mx-auto">
-          <div className="flex items-center gap-2">
+          <a href="/" className="flex items-center gap-2 no-underline" data-testid="link-logo-home">
             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center">
               <Satellite className="w-4 h-4 text-white" />
             </div>
             <span className="text-lg font-bold text-foreground">Skywalk</span>
-          </div>
+          </a>
           <a href="/login" className="text-sm text-muted-foreground hover:text-foreground transition-colors" data-testid="link-login">
             Pro Login
           </a>
@@ -121,12 +122,42 @@ export default function RoofPublic() {
                   />
                 </div>
 
-                <div className="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-4 flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-foreground">Roof Measurement Report</p>
-                    <p className="text-xs text-muted-foreground">One-time payment</p>
+                <div className="bg-slate-50 dark:bg-slate-700/50 rounded-lg overflow-hidden">
+                  <div className="p-4 flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-foreground">Roof Measurement Report</p>
+                      <p className="text-xs text-muted-foreground">One-time payment</p>
+                    </div>
+                    <span className="text-2xl font-bold text-foreground">$50</span>
                   </div>
-                  <span className="text-2xl font-bold text-foreground">$50</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowIncludes(!showIncludes)}
+                    className="w-full flex items-center justify-center gap-1 py-2 text-xs font-medium text-blue-600 dark:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-600/50 transition-colors border-t border-border/30"
+                    data-testid="button-whats-included"
+                  >
+                    What's included
+                    {showIncludes ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                  </button>
+                  {showIncludes && (
+                    <div className="px-4 pb-4 space-y-2 border-t border-border/30" data-testid="list-whats-included">
+                      {[
+                        "Total roof area with per-face breakdown",
+                        "Pitch angle analysis for every face",
+                        "Materials estimate (4 material types)",
+                        "Linear measurements (ridge, hip, valley, eave, rake)",
+                        "Waste factor calculations",
+                        "Satellite imagery overlay",
+                        "Downloadable PDF report",
+                        "Shareable report link",
+                      ].map((item, i) => (
+                        <div key={i} className="flex items-start gap-2">
+                          <CheckCircle className="w-3.5 h-3.5 text-green-500 shrink-0 mt-0.5" />
+                          <span className="text-xs text-foreground">{item}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <Button
