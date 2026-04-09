@@ -136,6 +136,13 @@ To register RoofM8 as a ServiceM8 addon:
 - **Access:** Each purchase gets a unique token; results page polls until measurement is ready
 - **Files:** `server/stripeClient.ts`, `server/webhookHandlers.ts`, `scripts/seed-products.ts`, `client/src/pages/roof-public.tsx`, `client/src/pages/roof-success.tsx`
 
+## Official Website (Landing Page)
+- **Route:** `/` for unauthenticated visitors; logged-in users see the dashboard instead
+- **Sections:** Hero, Features (6 cards), Demo Video, Screenshots (4 images), Pricing (single $50 / pro $99/mo), Testimonials, CTA, Footer
+- **Assets:** AI-generated demo video (`attached_assets/generated_videos/skywalk_demo.mp4`) and 4 screenshot images in `attached_assets/generated_images/`
+- **Navigation:** Links to `/roof` (Get a Report), `/login` (Sign In), `/privacy`
+- **File:** `client/src/pages/website.tsx`
+
 ## Future Enhancements
 - Integrate with real ServiceM8 marketplace for subscription verification
 - Add admin dashboard for user management and tier configuration

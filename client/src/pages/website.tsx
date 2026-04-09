@@ -1,12 +1,17 @@
 import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import {
-  Satellite, Play, CheckCircle, ArrowRight, ChevronRight,
+  Satellite, Play, Pause, CheckCircle, ArrowRight, ChevronRight,
   Ruler, FileText, Layers, Zap, Shield, Globe,
   Star, Menu, X, Sun, Moon
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import demoVideoSrc from "@assets/generated_videos/skywalk_demo.mp4";
+import screenshotSatellite from "@assets/generated_images/screenshot_satellite.png";
+import screenshotDashboard from "@assets/generated_images/screenshot_dashboard.png";
+import screenshotReport from "@assets/generated_images/screenshot_report.png";
+import screenshotMaterials from "@assets/generated_images/screenshot_materials.png";
 
 function ThemeToggle() {
   const [dark, setDark] = useState(document.documentElement.classList.contains("dark"));
@@ -157,7 +162,18 @@ function FeaturesSection() {
 }
 
 function DemoSection() {
+  const videoRef = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
+
+  function togglePlay() {
+    if (!videoRef.current) return;
+    if (playing) {
+      videoRef.current.pause();
+    } else {
+      videoRef.current.play();
+    }
+    setPlaying(!playing);
+  }
 
   return (
     <section id="demo" className="py-20 px-4 sm:px-6 bg-muted/30 scroll-mt-16">
@@ -169,17 +185,19 @@ function DemoSection() {
           </p>
         </div>
 
-        <div className="relative rounded-2xl overflow-hidden shadow-elevated border border-border/50 bg-card aspect-video" data-testid="video-demo">
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-br from-primary/5 to-primary/15 dark:from-primary/10 dark:to-primary/20">
-            <div className="w-20 h-20 rounded-full bg-primary/90 flex items-center justify-center shadow-lg cursor-pointer hover:bg-primary transition-all hover:scale-105 mb-4" onClick={() => setPlaying(!playing)} data-testid="button-play-demo">
-              <Play className="w-8 h-8 text-white ml-1" />
+        <div className="relative rounded-2xl overflow-hidden shadow-elevated border border-border/50 bg-card aspect-video group cursor-pointer" onClick={togglePlay} data-testid="video-demo">
+          <video
+            ref={videoRef}
+            src={demoVideoSrc}
+            className="w-full h-full object-cover"
+            loop
+            playsInline
+            onEnded={() => setPlaying(false)}
+          />
+          <div className={`absolute inset-0 flex items-center justify-center bg-black/20 transition-opacity duration-300 ${playing ? "opacity-0 group-hover:opacity-100" : "opacity-100"}`}>
+            <div className="w-20 h-20 rounded-full bg-primary/90 flex items-center justify-center shadow-lg hover:bg-primary transition-all hover:scale-105" data-testid="button-play-demo">
+              {playing ? <Pause className="w-8 h-8 text-white" /> : <Play className="w-8 h-8 text-white ml-1" />}
             </div>
-            <p className="text-sm text-muted-foreground font-medium">
-              {playing ? "Demo video playing..." : "Click to play demonstration"}
-            </p>
-            <p className="text-xs text-muted-foreground/70 mt-2">
-              Upload your demo video to replace this placeholder
-            </p>
           </div>
         </div>
       </div>
@@ -189,10 +207,10 @@ function DemoSection() {
 
 function ScreenshotsSection() {
   const screenshots = [
-    { title: "Satellite Roof View", desc: "High-resolution satellite imagery showing detected roof segments with labeled orientations." },
-    { title: "Measurement Dashboard", desc: "Complete area breakdown with pitch analysis, square footage, and multiplier factors." },
-    { title: "Materials Estimate", desc: "Detailed roofing materials breakdown including sheets, ridge capping, and screws." },
-    { title: "PDF Report", desc: "Professional PDF report ready to download and share with clients or your team." },
+    { title: "Satellite Roof View", desc: "High-resolution satellite imagery showing detected roof segments with labeled orientations.", img: screenshotSatellite },
+    { title: "Measurement Dashboard", desc: "Complete area breakdown with pitch analysis, square footage, and multiplier factors.", img: screenshotDashboard },
+    { title: "Materials Estimate", desc: "Detailed roofing materials breakdown including sheets, ridge capping, and screws.", img: screenshotMaterials },
+    { title: "PDF Report", desc: "Professional PDF report ready to download and share with clients or your team.", img: screenshotReport },
   ];
 
   return (
@@ -208,14 +226,8 @@ function ScreenshotsSection() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           {screenshots.map((s, i) => (
             <div key={i} className="group" data-testid={`screenshot-${i}`}>
-              <div className="aspect-[16/10] rounded-xl border border-border/50 bg-gradient-to-br from-muted/50 to-muted overflow-hidden mb-4 flex items-center justify-center shadow-soft hover:shadow-elevated transition-shadow">
-                <div className="text-center p-6">
-                  <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto mb-3">
-                    <Satellite className="w-8 h-8 text-primary/60" />
-                  </div>
-                  <p className="text-sm text-muted-foreground">Screenshot placeholder</p>
-                  <p className="text-xs text-muted-foreground/60 mt-1">Replace with actual app screenshot</p>
-                </div>
+              <div className="aspect-[16/10] rounded-xl border border-border/50 overflow-hidden mb-4 shadow-soft hover:shadow-elevated transition-shadow">
+                <img src={s.img} alt={s.title} className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500" loading="lazy" />
               </div>
               <h3 className="font-semibold text-foreground mb-1">{s.title}</h3>
               <p className="text-sm text-muted-foreground">{s.desc}</p>

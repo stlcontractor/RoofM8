@@ -1,5 +1,28 @@
 uploads = []
-generated = []
+
+[[generated]]
+id = "LEciBckmv2hmeg_L1V5yT"
+uri = "file://attached_assets/generated_images/screenshot_satellite.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "PXj36R3kLcp8L4b9H6-Zf"
+uri = "file://attached_assets/generated_images/screenshot_dashboard.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "_l2LfwAIn9x0AbUTgIfAK"
+uri = "file://attached_assets/generated_images/screenshot_report.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "Cr6EilRX4unFI_VZFMDwH"
+uri = "file://attached_assets/generated_images/screenshot_materials.png"
+type = "image"
+title = "generated_image"
 
 [[outputs]]
 id = "kajcp7PBgw4r8vCaeojIw"
