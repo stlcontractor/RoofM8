@@ -1,13 +1,12 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import {
-  Satellite, Play, Pause, CheckCircle, ArrowRight, ChevronRight,
+  Satellite, CheckCircle, ArrowRight, ChevronRight,
   Ruler, FileText, Layers, Zap, Shield, Globe,
   Star, Menu, X, Sun, Moon, BarChart3, Map, ClipboardList, Package
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import demoVideoSrc from "@assets/generated_videos/skywalk_demo.mp4";
 
 function ThemeToggle() {
   const [dark, setDark] = useState(document.documentElement.classList.contains("dark"));
@@ -40,7 +39,7 @@ function Navbar() {
 
         <div className="hidden md:flex items-center gap-6">
           <a href="#features" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors" data-testid="link-features">Features</a>
-          <a href="#demo" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors" data-testid="link-demo">Demo</a>
+          <a href="#demo" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors" data-testid="link-demo">How It Works</a>
           <a href="#pricing" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors" data-testid="link-pricing">Pricing</a>
           <a href="#screenshots" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors" data-testid="link-screenshots">Screenshots</a>
         </div>
@@ -64,7 +63,7 @@ function Navbar() {
       {open && (
         <div className="md:hidden border-t border-border bg-background px-4 pb-4 pt-2 space-y-2 animate-fade-in">
           <a href="#features" className="block py-2 text-sm font-medium text-muted-foreground" onClick={() => setOpen(false)}>Features</a>
-          <a href="#demo" className="block py-2 text-sm font-medium text-muted-foreground" onClick={() => setOpen(false)}>Demo</a>
+          <a href="#demo" className="block py-2 text-sm font-medium text-muted-foreground" onClick={() => setOpen(false)}>How It Works</a>
           <a href="#pricing" className="block py-2 text-sm font-medium text-muted-foreground" onClick={() => setOpen(false)}>Pricing</a>
           <a href="#screenshots" className="block py-2 text-sm font-medium text-muted-foreground" onClick={() => setOpen(false)}>Screenshots</a>
           <div className="pt-2 flex flex-col gap-2">
@@ -105,7 +104,7 @@ function HeroSection() {
             Get a Roof Report <ArrowRight className="w-5 h-5" />
           </Button>
           <Button variant="outline" size="lg" className="gap-2 text-base px-8 h-12" onClick={() => document.getElementById("demo")?.scrollIntoView({ behavior: "smooth" })} data-testid="button-hero-demo">
-            <Play className="w-5 h-5" /> Watch Demo
+            <ArrowRight className="w-5 h-5" /> How It Works
           </Button>
         </div>
 
@@ -158,43 +157,56 @@ function FeaturesSection() {
 }
 
 function DemoSection() {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(false);
-
-  function togglePlay() {
-    if (!videoRef.current) return;
-    if (playing) {
-      videoRef.current.pause();
-    } else {
-      videoRef.current.play();
-    }
-    setPlaying(!playing);
-  }
+  const steps = [
+    {
+      step: "1",
+      title: "Enter an Address",
+      desc: "Type any street address and our system locates the property using satellite imagery.",
+      icon: Globe,
+      color: "from-blue-500 to-cyan-500",
+    },
+    {
+      step: "2",
+      title: "Instant Analysis",
+      desc: "Our algorithms detect every roof face, calculate pitch angles, and measure total area in seconds.",
+      icon: Zap,
+      color: "from-violet-500 to-purple-500",
+    },
+    {
+      step: "3",
+      title: "Get Your Report",
+      desc: "Download a professional PDF with area breakdowns, pitch data, materials estimate, and more.",
+      icon: FileText,
+      color: "from-emerald-500 to-green-500",
+    },
+  ];
 
   return (
     <section id="demo" className="py-20 px-4 sm:px-6 bg-muted/30 scroll-mt-16">
       <div className="max-w-5xl mx-auto">
-        <div className="text-center mb-12">
-          <h2 className="text-3xl sm:text-4xl font-bold text-foreground mb-4">See Skywalk in Action</h2>
+        <div className="text-center mb-14">
+          <h2 className="text-3xl sm:text-4xl font-bold text-foreground mb-4">How It Works</h2>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            Watch how Skywalk measures a roof in seconds — from address entry to full report.
+            Three simple steps from address to full roof measurement report.
           </p>
         </div>
 
-        <div className="relative rounded-2xl overflow-hidden shadow-elevated border border-border/50 bg-card aspect-video group cursor-pointer" onClick={togglePlay} data-testid="video-demo">
-          <video
-            ref={videoRef}
-            src={demoVideoSrc}
-            className="w-full h-full object-cover"
-            loop
-            playsInline
-            onEnded={() => setPlaying(false)}
-          />
-          <div className={`absolute inset-0 flex items-center justify-center bg-black/20 transition-opacity duration-300 ${playing ? "opacity-0 group-hover:opacity-100" : "opacity-100"}`}>
-            <div className="w-20 h-20 rounded-full bg-primary/90 flex items-center justify-center shadow-lg hover:bg-primary transition-all hover:scale-105" data-testid="button-play-demo">
-              {playing ? <Pause className="w-8 h-8 text-white" /> : <Play className="w-8 h-8 text-white ml-1" />}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          {steps.map((s, i) => (
+            <div key={i} className="relative text-center group" data-testid={`step-demo-${i}`}>
+              {i < steps.length - 1 && (
+                <div className="hidden md:block absolute top-14 left-[60%] w-[80%] border-t-2 border-dashed border-border" />
+              )}
+              <div className={`w-20 h-20 rounded-2xl bg-gradient-to-br ${s.color} flex items-center justify-center mx-auto mb-5 shadow-lg group-hover:scale-105 transition-transform duration-300 relative z-10`}>
+                <s.icon className="w-9 h-9 text-white" />
+              </div>
+              <div className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-primary/10 text-primary text-sm font-bold mb-3">
+                {s.step}
+              </div>
+              <h3 className="text-lg font-semibold text-foreground mb-2">{s.title}</h3>
+              <p className="text-sm text-muted-foreground leading-relaxed max-w-xs mx-auto">{s.desc}</p>
             </div>
-          </div>
+          ))}
         </div>
       </div>
     </section>
