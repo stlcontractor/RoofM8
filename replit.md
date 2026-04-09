@@ -34,7 +34,7 @@ Skywalk is a web-based roof measurement addon for ServiceM8 that uses the Google
 ### Frontend (React + TypeScript + Vite)
 - **Pages:**
   - `/login` - Login page (public) — email + password
-  - `/` - Dashboard with measurement list (tier badges) and form
+  - `/` - Dashboard with measurement list (searchable, sortable by date, filterable by date range) and form
   - `/settings` - Settings page with 3 tabs: Integration, Material Prices, Users (admin only)
   - `/embed?token=<token>` - ServiceM8 job embed (no login required); auto-measures, waste factor selector with auto-detection, Good/Better/Best tier selector with line-item costs, download PDF, post to diary
 - **Authentication:** `useAuth()` hook manages user state via React Query
