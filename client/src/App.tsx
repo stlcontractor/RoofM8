@@ -15,6 +15,7 @@ import { useAuth } from "@/hooks/use-auth";
 
 const RoofPublic = lazy(() => import("@/pages/roof-public"));
 const RoofSuccess = lazy(() => import("@/pages/roof-success"));
+const SharedReport = lazy(() => import("@/pages/shared-report"));
 
 function ThemeInit() {
   useEffect(() => {
@@ -68,6 +69,10 @@ function Router() {
 
   if (location.startsWith("/roof/success")) {
     return <Suspense fallback={<Loading />}><RoofSuccess /></Suspense>;
+  }
+
+  if (location.startsWith("/report/")) {
+    return <Suspense fallback={<Loading />}><SharedReport /></Suspense>;
   }
 
   if (location === "/embed") {

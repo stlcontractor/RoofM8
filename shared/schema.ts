@@ -78,6 +78,7 @@ export const measurements = pgTable("measurements", {
   roofingBreakdown: jsonb("roofing_breakdown"),
   wasteFactor: real("waste_factor"),
   imageryDate: text("imagery_date"),
+  shareToken: text("share_token").unique(),
   createdAt: timestamp("created_at").defaultNow(),
 });
 

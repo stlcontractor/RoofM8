@@ -44,7 +44,7 @@ Skywalk is a web-based roof measurement addon for ServiceM8 that uses the Google
 - **users table:** id, email (unique), password (SHA256), isAdmin (0/1), measurementsUsed, measurementsLimit, teamId (nullable FK), teamRole (owner/member), createdAt, updatedAt
 - **teams table:** id, name, ownerId, measurementsUsed, measurementsLimit, createdAt
 - **team_invitations table:** id, teamId, email, token (unique), status (pending/accepted), createdAt
-- **measurements table:** id, userId (nullable), address, jobId (optional), totalSqFt, pitchData, diagramUrl, roofGeometry (JSONB), roofingBreakdown (JSONB), wasteFactor, imageryDate (text, nullable — YYYY-MM-DD from Google Solar API), pricingTier, costEstimates (JSONB array), createdAt
+- **measurements table:** id, userId (nullable), address, jobId (optional), totalSqFt, pitchData, diagramUrl, roofGeometry (JSONB), roofingBreakdown (JSONB), wasteFactor, imageryDate (text, nullable — YYYY-MM-DD from Google Solar API), shareToken (unique, auto-generated on creation), pricingTier, costEstimates (JSONB array), createdAt
 - **material_prices table:** id, tier (good/better/best), material (shingles/underlayment/etc.), pricePerUnit, updatedAt
 
 ## Google Solar API Integration
@@ -147,7 +147,15 @@ To register RoofM8 as a ServiceM8 addon:
 - **Stripe integration:** Replit connector-based, webhook handler for payment sync, `stripe-replit-sync` for data management
 - **Database:** `roof_purchases` table tracks email, address, stripe session, payment status, and access token
 - **Access:** Each purchase gets a unique token; results page polls until measurement is ready
-- **Files:** `server/stripeClient.ts`, `server/webhookHandlers.ts`, `scripts/seed-products.ts`, `client/src/pages/roof-public.tsx`, `client/src/pages/roof-success.tsx`
+- **Auto-email:** After purchase completes, PDF report summary is emailed to purchaser via Resend (requires `RESEND_API_KEY` env var; optional `RESEND_FROM_EMAIL` for custom from address)
+- **Files:** `server/stripeClient.ts`, `server/webhookHandlers.ts`, `server/email.ts`, `scripts/seed-products.ts`, `client/src/pages/roof-public.tsx`, `client/src/pages/roof-success.tsx`
+
+## Shareable Report Links
+- **URL pattern:** `/report/:shareToken` — public read-only report page, no login required
+- **Share token:** Auto-generated 32-char hex token on measurement creation, stored in `measurements.share_token`
+- **Share button:** Available on measurement detail page (contractor dashboard) and roof-success page (public purchase)
+- **API:** `GET /api/public/report/:token` — returns full measurement data by share token
+- **Files:** `client/src/pages/shared-report.tsx`, `server/routes.ts`
 
 ## Official Website (Landing Page)
 - **Route:** `/` for unauthenticated visitors; logged-in users see the dashboard instead

@@ -1,14 +1,31 @@
-import { Ruler, Maximize, FileImage, Briefcase, MapPin, Calendar, Satellite } from "lucide-react";
+import { useState } from "react";
+import { Ruler, Maximize, FileImage, Briefcase, MapPin, Calendar, Satellite, Share2, Check } from "lucide-react";
 import { format, isValid } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useMeasurement } from "@/hooks/use-measurements";
 import { MaterialsBreakdown } from "./materials-breakdown";
+import { useToast } from "@/hooks/use-toast";
 
 export function MeasurementDetail({ id }: { id: number | null }) {
   const { data: measurement, isLoading } = useMeasurement(id);
+  const [copied, setCopied] = useState(false);
+  const { toast } = useToast();
+
+  function handleShareReport() {
+    if (!measurement?.shareToken) return;
+    const shareUrl = `${window.location.origin}/report/${measurement.shareToken}`;
+    navigator.clipboard.writeText(shareUrl).then(() => {
+      setCopied(true);
+      toast({ title: "Link Copied", description: "Shareable report link copied to clipboard." });
+      setTimeout(() => setCopied(false), 2000);
+    }).catch(() => {
+      toast({ title: "Copy Failed", description: "Could not copy link. Please try again.", variant: "destructive" });
+    });
+  }
 
   if (!id) {
     return (
@@ -72,6 +89,18 @@ export function MeasurementDetail({ id }: { id: number | null }) {
             {measurement.address}
           </h2>
         </div>
+        {measurement.shareToken && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleShareReport}
+            className="gap-1.5 shrink-0"
+            data-testid="button-share-report"
+          >
+            {copied ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
+            {copied ? "Copied!" : "Share Report"}
+          </Button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">

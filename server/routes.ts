@@ -1077,6 +1077,20 @@ export async function registerRoutes(
     res.json({ key });
   });
 
+  // ── Public Shared Report ────────────────────────────────────────────────────
+  app.get("/api/public/report/:token", async (req, res) => {
+    try {
+      const measurement = await storage.getMeasurementByShareToken(req.params.token);
+      if (!measurement) {
+        return res.status(404).json({ message: "Report not found" });
+      }
+      res.json(measurement);
+    } catch (err) {
+      console.error("Shared report lookup error:", err);
+      res.status(500).json({ message: "Failed to retrieve report" });
+    }
+  });
+
   // ── Public Roof Measurement Purchase Flow ──────────────────────────────────
   // Step 1: Create checkout session — user provides email + address, gets redirected to Stripe
   app.post("/api/public/checkout", async (req, res) => {
@@ -1172,6 +1186,17 @@ export async function registerRoutes(
             imageryDate: solarData.imageryDate || null,
           });
           await storage.updateRoofPurchase(purchase.id, { measurementId: measurement.id });
+
+          const domain = process.env.REPLIT_DOMAINS?.split(",")[0];
+          const emailBase = domain ? `https://${domain}` : `${req.protocol}://${req.get("host")}`;
+          if (measurement.shareToken) {
+            const shareUrl = `${emailBase}/report/${measurement.shareToken}`;
+            const company = await storage.getCompanySettings();
+            import("./email").then(({ sendReportEmail }) => {
+              sendReportEmail(purchase.email, measurement, shareUrl, company).catch(console.error);
+            });
+          }
+
           return res.json({ status: "complete", purchase: { ...safePurchase, stripePaymentStatus: "paid" }, measurement });
         }
 

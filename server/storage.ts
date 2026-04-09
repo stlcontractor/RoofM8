@@ -15,6 +15,7 @@ import {
   type TeamInvitation,
 } from "@shared/schema";
 import { eq, and, inArray } from "drizzle-orm";
+import crypto from "crypto";
 
 export interface IStorage {
   getMeasurements(): Promise<Measurement[]>;
@@ -22,6 +23,7 @@ export interface IStorage {
   getMeasurementByJobId(jobId: string): Promise<Measurement | undefined>;
   getMeasurementsByUserId(userId: number): Promise<Measurement[]>;
   getMeasurementsByTeam(teamId: number): Promise<Measurement[]>;
+  getMeasurementByShareToken(shareToken: string): Promise<Measurement | undefined>;
   createMeasurement(measurement: typeof measurements.$inferInsert): Promise<Measurement>;
   updateMeasurement(id: number, updates: Partial<typeof measurements.$inferInsert>): Promise<Measurement | undefined>;
   updateMeasurementPipeBoots(id: number, pipeBoots: RoofingBreakdown["pipeBoots"]): Promise<Measurement | undefined>;
@@ -81,8 +83,14 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(measurements).where(inArray(measurements.userId, memberIds)).orderBy(measurements.id);
   }
 
+  async getMeasurementByShareToken(shareToken: string): Promise<Measurement | undefined> {
+    const [m] = await db.select().from(measurements).where(eq(measurements.shareToken, shareToken));
+    return m;
+  }
+
   async createMeasurement(measurement: typeof measurements.$inferInsert): Promise<Measurement> {
-    const [m] = await db.insert(measurements).values(measurement).returning();
+    const shareToken = crypto.randomBytes(16).toString("hex");
+    const [m] = await db.insert(measurements).values({ ...measurement, shareToken }).returning();
     return m;
   }
 

@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
-import { Satellite, Download, ArrowLeft, CheckCircle, Loader2, MapPin, Ruler, Layers, Calendar } from "lucide-react";
+import { Satellite, Download, ArrowLeft, CheckCircle, Loader2, MapPin, Ruler, Layers, Calendar, Share2, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { generatePDF } from "@/lib/pdf-generator";
+import { useToast } from "@/hooks/use-toast";
 import type { Measurement, RoofingBreakdown } from "@shared/schema";
 
 interface PurchaseResult {
@@ -21,6 +22,8 @@ export default function RoofSuccess() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [pdfLoading, setPdfLoading] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const { toast } = useToast();
 
   const token = new URLSearchParams(window.location.search).get("token");
 
@@ -79,6 +82,19 @@ export default function RoofSuccess() {
     } finally {
       setPdfLoading(false);
     }
+  }
+
+  function handleShareReport() {
+    const shareToken = (result?.measurement as any)?.shareToken;
+    if (!shareToken) return;
+    const shareUrl = `${window.location.origin}/report/${shareToken}`;
+    navigator.clipboard.writeText(shareUrl).then(() => {
+      setCopied(true);
+      toast({ title: "Link Copied", description: "Shareable report link copied to clipboard." });
+      setTimeout(() => setCopied(false), 2000);
+    }).catch(() => {
+      toast({ title: "Copy Failed", description: "Could not copy link.", variant: "destructive" });
+    });
   }
 
   const measurement = result?.measurement;
@@ -265,6 +281,18 @@ export default function RoofSuccess() {
                 </span>
               )}
             </Button>
+
+            {(measurement as any)?.shareToken && (
+              <Button
+                variant="outline"
+                onClick={handleShareReport}
+                className="w-full h-10 gap-2"
+                data-testid="button-share-report"
+              >
+                {copied ? <Check className="w-4 h-4" /> : <Share2 className="w-4 h-4" />}
+                {copied ? "Link Copied!" : "Share Report"}
+              </Button>
+            )}
 
             <div className="text-center">
               <a href="/roof" className="text-sm text-blue-600 hover:underline inline-flex items-center gap-1" data-testid="link-new-measurement">
