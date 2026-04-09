@@ -10,14 +10,6 @@
   </head>
   <body>
     <div id="root"></div>
-    <script>
-      window.addEventListener('error', function(e) {
-        document.getElementById('root').innerHTML = '<pre style="color:red;padding:20px;white-space:pre-wrap">JS Error: ' + e.message + '\n' + (e.filename || '') + ':' + (e.lineno || '') + '\n' + (e.error && e.error.stack ? e.error.stack : '') + '</pre>';
-      });
-      window.addEventListener('unhandledrejection', function(e) {
-        document.getElementById('root').innerHTML = '<pre style="color:red;padding:20px;white-space:pre-wrap">Promise Error: ' + (e.reason && e.reason.message ? e.reason.message : e.reason) + '\n' + (e.reason && e.reason.stack ? e.reason.stack : '') + '</pre>';
-      });
-    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

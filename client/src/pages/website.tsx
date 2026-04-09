@@ -1,0 +1,426 @@
+import { useState, useEffect, useRef } from "react";
+import { useLocation } from "wouter";
+import {
+  Satellite, Play, CheckCircle, ArrowRight, ChevronRight,
+  Ruler, FileText, Layers, Zap, Shield, Globe,
+  Star, Menu, X, Sun, Moon
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+
+function ThemeToggle() {
+  const [dark, setDark] = useState(document.documentElement.classList.contains("dark"));
+  function toggle() {
+    const next = !dark;
+    setDark(next);
+    document.documentElement.classList.toggle("dark", next);
+    localStorage.setItem("theme", next ? "dark" : "light");
+  }
+  return (
+    <button onClick={toggle} className="p-2 rounded-lg hover:bg-accent transition-colors" data-testid="button-theme-toggle">
+      {dark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+    </button>
+  );
+}
+
+function Navbar() {
+  const [open, setOpen] = useState(false);
+  const [, navigate] = useLocation();
+
+  return (
+    <nav className="fixed top-0 left-0 right-0 z-50 glass-panel">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+        <div className="flex items-center gap-2.5 cursor-pointer" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} data-testid="link-logo">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-primary to-blue-700 flex items-center justify-center shadow-sm">
+            <Satellite className="w-5 h-5 text-white" />
+          </div>
+          <span className="text-xl font-bold tracking-tight text-foreground">Skywalk</span>
+        </div>
+
+        <div className="hidden md:flex items-center gap-6">
+          <a href="#features" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors" data-testid="link-features">Features</a>
+          <a href="#demo" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors" data-testid="link-demo">Demo</a>
+          <a href="#pricing" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors" data-testid="link-pricing">Pricing</a>
+          <a href="#screenshots" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors" data-testid="link-screenshots">Screenshots</a>
+        </div>
+
+        <div className="hidden md:flex items-center gap-3">
+          <ThemeToggle />
+          <Button variant="ghost" onClick={() => navigate("/login")} data-testid="button-signin">Sign In</Button>
+          <Button onClick={() => navigate("/roof")} className="gap-1.5" data-testid="button-get-started">
+            Get Started <ArrowRight className="w-4 h-4" />
+          </Button>
+        </div>
+
+        <div className="flex md:hidden items-center gap-2">
+          <ThemeToggle />
+          <button onClick={() => setOpen(!open)} className="p-2" data-testid="button-mobile-menu">
+            {open ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+          </button>
+        </div>
+      </div>
+
+      {open && (
+        <div className="md:hidden border-t border-border bg-background px-4 pb-4 pt-2 space-y-2 animate-fade-in">
+          <a href="#features" className="block py-2 text-sm font-medium text-muted-foreground" onClick={() => setOpen(false)}>Features</a>
+          <a href="#demo" className="block py-2 text-sm font-medium text-muted-foreground" onClick={() => setOpen(false)}>Demo</a>
+          <a href="#pricing" className="block py-2 text-sm font-medium text-muted-foreground" onClick={() => setOpen(false)}>Pricing</a>
+          <a href="#screenshots" className="block py-2 text-sm font-medium text-muted-foreground" onClick={() => setOpen(false)}>Screenshots</a>
+          <div className="pt-2 flex flex-col gap-2">
+            <Button variant="ghost" className="w-full justify-center" onClick={() => navigate("/login")}>Sign In</Button>
+            <Button className="w-full justify-center gap-1.5" onClick={() => navigate("/roof")}>Get Started <ArrowRight className="w-4 h-4" /></Button>
+          </div>
+        </div>
+      )}
+    </nav>
+  );
+}
+
+function HeroSection() {
+  const [, navigate] = useLocation();
+
+  return (
+    <section className="pt-28 pb-20 px-4 sm:px-6 relative overflow-hidden">
+      <div className="absolute inset-0 bg-gradient-to-b from-primary/5 via-transparent to-transparent dark:from-primary/10" />
+      <div className="absolute top-20 left-1/2 -translate-x-1/2 w-[800px] h-[800px] bg-primary/5 dark:bg-primary/10 rounded-full blur-3xl -z-10" />
+
+      <div className="max-w-4xl mx-auto text-center relative z-10">
+        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-primary/10 text-primary text-sm font-medium mb-6" data-testid="badge-hero">
+          <Satellite className="w-4 h-4" />
+          Satellite-Powered Roof Measurement
+        </div>
+
+        <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-foreground leading-[1.1] mb-6">
+          Measure Any Roof<br />
+          <span className="text-primary">From Space</span>
+        </h1>
+
+        <p className="text-lg sm:text-xl text-muted-foreground max-w-2xl mx-auto mb-8 leading-relaxed">
+          Get instant, accurate roof measurements using satellite imagery. Area breakdowns, pitch analysis, and materials estimates — delivered in seconds, not days.
+        </p>
+
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mb-12">
+          <Button size="lg" className="gap-2 text-base px-8 h-12 shadow-lg" onClick={() => navigate("/roof")} data-testid="button-hero-cta">
+            Get a Roof Report <ArrowRight className="w-5 h-5" />
+          </Button>
+          <Button variant="outline" size="lg" className="gap-2 text-base px-8 h-12" onClick={() => document.getElementById("demo")?.scrollIntoView({ behavior: "smooth" })} data-testid="button-hero-demo">
+            <Play className="w-5 h-5" /> Watch Demo
+          </Button>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-6 text-sm text-muted-foreground">
+          <span className="flex items-center gap-1.5"><CheckCircle className="w-4 h-4 text-green-500" /> No drone required</span>
+          <span className="flex items-center gap-1.5"><CheckCircle className="w-4 h-4 text-green-500" /> Results in seconds</span>
+          <span className="flex items-center gap-1.5"><CheckCircle className="w-4 h-4 text-green-500" /> PDF report included</span>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function FeaturesSection() {
+  const features = [
+    { icon: Ruler, title: "Precise Area Measurement", desc: "Accurate square footage calculations for every roof face, broken down by orientation and size." },
+    { icon: Layers, title: "Pitch Analysis", desc: "Automatic pitch detection for each roof segment with multiplier factors for material estimation." },
+    { icon: FileText, title: "PDF Reports", desc: "Professional, downloadable PDF reports with full breakdowns — perfect for quoting and client presentations." },
+    { icon: Zap, title: "Instant Results", desc: "No waiting for drone flights or manual measurements. Enter an address and get results in seconds." },
+    { icon: Globe, title: "ServiceM8 Integration", desc: "Built as a ServiceM8 add-on for seamless workflow integration with your existing job management." },
+    { icon: Shield, title: "Secure & Reliable", desc: "Enterprise-grade security with Stripe payments and encrypted data storage for all measurements." },
+  ];
+
+  return (
+    <section id="features" className="py-20 px-4 sm:px-6 scroll-mt-16">
+      <div className="max-w-6xl mx-auto">
+        <div className="text-center mb-14">
+          <h2 className="text-3xl sm:text-4xl font-bold text-foreground mb-4">Everything You Need to Measure Roofs</h2>
+          <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
+            Skywalk combines satellite imagery with advanced algorithms to deliver comprehensive roof data instantly.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {features.map((f, i) => (
+            <Card key={i} className="border-border/50 hover:border-primary/30 transition-all duration-300 hover:shadow-elevated group" data-testid={`card-feature-${i}`}>
+              <CardContent className="pt-6 pb-6">
+                <div className="w-11 h-11 rounded-xl bg-primary/10 flex items-center justify-center text-primary mb-4 group-hover:bg-primary/15 transition-colors">
+                  <f.icon className="w-5 h-5" />
+                </div>
+                <h3 className="font-semibold text-lg text-foreground mb-2">{f.title}</h3>
+                <p className="text-sm text-muted-foreground leading-relaxed">{f.desc}</p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function DemoSection() {
+  const [playing, setPlaying] = useState(false);
+
+  return (
+    <section id="demo" className="py-20 px-4 sm:px-6 bg-muted/30 scroll-mt-16">
+      <div className="max-w-5xl mx-auto">
+        <div className="text-center mb-12">
+          <h2 className="text-3xl sm:text-4xl font-bold text-foreground mb-4">See Skywalk in Action</h2>
+          <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
+            Watch how Skywalk measures a roof in seconds — from address entry to full report.
+          </p>
+        </div>
+
+        <div className="relative rounded-2xl overflow-hidden shadow-elevated border border-border/50 bg-card aspect-video" data-testid="video-demo">
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-br from-primary/5 to-primary/15 dark:from-primary/10 dark:to-primary/20">
+            <div className="w-20 h-20 rounded-full bg-primary/90 flex items-center justify-center shadow-lg cursor-pointer hover:bg-primary transition-all hover:scale-105 mb-4" onClick={() => setPlaying(!playing)} data-testid="button-play-demo">
+              <Play className="w-8 h-8 text-white ml-1" />
+            </div>
+            <p className="text-sm text-muted-foreground font-medium">
+              {playing ? "Demo video playing..." : "Click to play demonstration"}
+            </p>
+            <p className="text-xs text-muted-foreground/70 mt-2">
+              Upload your demo video to replace this placeholder
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function ScreenshotsSection() {
+  const screenshots = [
+    { title: "Satellite Roof View", desc: "High-resolution satellite imagery showing detected roof segments with labeled orientations." },
+    { title: "Measurement Dashboard", desc: "Complete area breakdown with pitch analysis, square footage, and multiplier factors." },
+    { title: "Materials Estimate", desc: "Detailed roofing materials breakdown including sheets, ridge capping, and screws." },
+    { title: "PDF Report", desc: "Professional PDF report ready to download and share with clients or your team." },
+  ];
+
+  return (
+    <section id="screenshots" className="py-20 px-4 sm:px-6 scroll-mt-16">
+      <div className="max-w-6xl mx-auto">
+        <div className="text-center mb-12">
+          <h2 className="text-3xl sm:text-4xl font-bold text-foreground mb-4">What You'll Get</h2>
+          <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
+            From satellite imagery to professional reports — see every step of the process.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+          {screenshots.map((s, i) => (
+            <div key={i} className="group" data-testid={`screenshot-${i}`}>
+              <div className="aspect-[16/10] rounded-xl border border-border/50 bg-gradient-to-br from-muted/50 to-muted overflow-hidden mb-4 flex items-center justify-center shadow-soft hover:shadow-elevated transition-shadow">
+                <div className="text-center p-6">
+                  <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto mb-3">
+                    <Satellite className="w-8 h-8 text-primary/60" />
+                  </div>
+                  <p className="text-sm text-muted-foreground">Screenshot placeholder</p>
+                  <p className="text-xs text-muted-foreground/60 mt-1">Replace with actual app screenshot</p>
+                </div>
+              </div>
+              <h3 className="font-semibold text-foreground mb-1">{s.title}</h3>
+              <p className="text-sm text-muted-foreground">{s.desc}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function PricingSection() {
+  const [, navigate] = useLocation();
+
+  return (
+    <section id="pricing" className="py-20 px-4 sm:px-6 bg-muted/30 scroll-mt-16">
+      <div className="max-w-5xl mx-auto">
+        <div className="text-center mb-12">
+          <h2 className="text-3xl sm:text-4xl font-bold text-foreground mb-4">Simple, Transparent Pricing</h2>
+          <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
+            Pay per report or subscribe for unlimited access through ServiceM8.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-3xl mx-auto">
+          <Card className="border-border/50 hover:shadow-elevated transition-shadow relative overflow-hidden" data-testid="card-pricing-single">
+            <CardContent className="pt-8 pb-8">
+              <h3 className="text-lg font-semibold text-foreground mb-1">Single Report</h3>
+              <p className="text-sm text-muted-foreground mb-6">Perfect for one-off measurements</p>
+              <div className="mb-6">
+                <span className="text-4xl font-bold text-foreground">$50</span>
+                <span className="text-muted-foreground ml-1">/ report</span>
+              </div>
+              <ul className="space-y-3 mb-8">
+                {["Full area breakdown", "Pitch analysis", "Materials estimate", "PDF download", "Instant delivery"].map((item, i) => (
+                  <li key={i} className="flex items-center gap-2 text-sm text-foreground">
+                    <CheckCircle className="w-4 h-4 text-green-500 shrink-0" /> {item}
+                  </li>
+                ))}
+              </ul>
+              <Button variant="outline" className="w-full h-11" onClick={() => navigate("/roof")} data-testid="button-pricing-single">
+                Get a Report <ChevronRight className="w-4 h-4 ml-1" />
+              </Button>
+            </CardContent>
+          </Card>
+
+          <Card className="border-primary/40 hover:shadow-elevated transition-shadow relative overflow-hidden" data-testid="card-pricing-pro">
+            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-primary via-primary/80 to-primary/50" />
+            <div className="absolute top-4 right-4">
+              <span className="text-xs font-semibold bg-primary/10 text-primary px-2.5 py-1 rounded-full">Popular</span>
+            </div>
+            <CardContent className="pt-8 pb-8">
+              <h3 className="text-lg font-semibold text-foreground mb-1">ServiceM8 Pro</h3>
+              <p className="text-sm text-muted-foreground mb-6">Unlimited reports for your team</p>
+              <div className="mb-6">
+                <span className="text-4xl font-bold text-foreground">$99</span>
+                <span className="text-muted-foreground ml-1">/ month</span>
+              </div>
+              <ul className="space-y-3 mb-8">
+                {["Everything in Single Report", "Unlimited measurements", "Team dashboard", "ServiceM8 integration", "Priority support", "Job auto-linking"].map((item, i) => (
+                  <li key={i} className="flex items-center gap-2 text-sm text-foreground">
+                    <CheckCircle className="w-4 h-4 text-green-500 shrink-0" /> {item}
+                  </li>
+                ))}
+              </ul>
+              <Button className="w-full h-11" onClick={() => navigate("/login")} data-testid="button-pricing-pro">
+                Start Free Trial <ArrowRight className="w-4 h-4 ml-1" />
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function TestimonialsSection() {
+  const testimonials = [
+    { name: "Greg L.", role: "Roofing Contractor", text: "Skywalk saves me hours on every job. I can quote accurately without even visiting the site first.", stars: 5 },
+    { name: "Sarah M.", role: "Building Estimator", text: "The pitch analysis and materials breakdown is incredibly accurate. Game-changer for our estimates.", stars: 5 },
+    { name: "Mike R.", role: "ServiceM8 User", text: "Having Skywalk integrated directly into ServiceM8 makes my whole workflow seamless. Love it.", stars: 5 },
+  ];
+
+  return (
+    <section className="py-20 px-4 sm:px-6">
+      <div className="max-w-6xl mx-auto">
+        <div className="text-center mb-12">
+          <h2 className="text-3xl sm:text-4xl font-bold text-foreground mb-4">Trusted by Roofing Professionals</h2>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {testimonials.map((t, i) => (
+            <Card key={i} className="border-border/50" data-testid={`card-testimonial-${i}`}>
+              <CardContent className="pt-6 pb-6">
+                <div className="flex gap-0.5 mb-3">
+                  {Array.from({ length: t.stars }).map((_, j) => (
+                    <Star key={j} className="w-4 h-4 fill-yellow-400 text-yellow-400" />
+                  ))}
+                </div>
+                <p className="text-sm text-foreground mb-4 leading-relaxed italic">"{t.text}"</p>
+                <div>
+                  <p className="text-sm font-semibold text-foreground">{t.name}</p>
+                  <p className="text-xs text-muted-foreground">{t.role}</p>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function CTASection() {
+  const [, navigate] = useLocation();
+
+  return (
+    <section className="py-20 px-4 sm:px-6">
+      <div className="max-w-3xl mx-auto text-center">
+        <div className="rounded-2xl bg-gradient-to-br from-primary/10 via-primary/5 to-transparent dark:from-primary/20 dark:via-primary/10 border border-primary/20 p-10 sm:p-14">
+          <h2 className="text-3xl sm:text-4xl font-bold text-foreground mb-4">Ready to Measure Smarter?</h2>
+          <p className="text-lg text-muted-foreground mb-8 max-w-xl mx-auto">
+            Join hundreds of roofing professionals already using Skywalk to streamline their measurement workflow.
+          </p>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <Button size="lg" className="gap-2 text-base px-8 h-12 shadow-lg" onClick={() => navigate("/roof")} data-testid="button-cta-report">
+              Get Your First Report <ArrowRight className="w-5 h-5" />
+            </Button>
+            <Button variant="outline" size="lg" className="gap-2 text-base px-8 h-12" onClick={() => navigate("/login")} data-testid="button-cta-signin">
+              Sign In to Dashboard
+            </Button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Footer() {
+  return (
+    <footer className="border-t border-border py-12 px-4 sm:px-6">
+      <div className="max-w-6xl mx-auto">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-8 mb-8">
+          <div>
+            <div className="flex items-center gap-2 mb-3">
+              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary to-blue-700 flex items-center justify-center">
+                <Satellite className="w-4 h-4 text-white" />
+              </div>
+              <span className="font-bold text-foreground">Skywalk</span>
+            </div>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              Satellite-powered roof measurement for roofing professionals.
+            </p>
+          </div>
+
+          <div>
+            <h4 className="font-semibold text-foreground text-sm mb-3">Product</h4>
+            <ul className="space-y-2">
+              <li><a href="#features" className="text-sm text-muted-foreground hover:text-foreground transition-colors">Features</a></li>
+              <li><a href="#pricing" className="text-sm text-muted-foreground hover:text-foreground transition-colors">Pricing</a></li>
+              <li><a href="#demo" className="text-sm text-muted-foreground hover:text-foreground transition-colors">Demo</a></li>
+            </ul>
+          </div>
+
+          <div>
+            <h4 className="font-semibold text-foreground text-sm mb-3">Account</h4>
+            <ul className="space-y-2">
+              <li><a href="/login" className="text-sm text-muted-foreground hover:text-foreground transition-colors" data-testid="link-footer-signin">Sign In</a></li>
+              <li><a href="/roof" className="text-sm text-muted-foreground hover:text-foreground transition-colors" data-testid="link-footer-report">Get a Report</a></li>
+            </ul>
+          </div>
+
+          <div>
+            <h4 className="font-semibold text-foreground text-sm mb-3">Legal</h4>
+            <ul className="space-y-2">
+              <li><a href="/privacy" className="text-sm text-muted-foreground hover:text-foreground transition-colors" data-testid="link-footer-privacy">Privacy Policy</a></li>
+            </ul>
+          </div>
+        </div>
+
+        <div className="border-t border-border pt-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <p className="text-xs text-muted-foreground">&copy; {new Date().getFullYear()} Skywalk. All rights reserved.</p>
+          <p className="text-xs text-muted-foreground">A ServiceM8 Add-On</p>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+export default function Website() {
+  useEffect(() => {
+    document.title = "Skywalk — Satellite Roof Measurement";
+  }, []);
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <Navbar />
+      <HeroSection />
+      <FeaturesSection />
+      <DemoSection />
+      <ScreenshotsSection />
+      <PricingSection />
+      <TestimonialsSection />
+      <CTASection />
+      <Footer />
+    </div>
+  );
+}
