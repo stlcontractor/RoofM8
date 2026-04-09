@@ -1,5 +1,5 @@
 import { jsPDF } from "jspdf";
-import type { Measurement, RoofingBreakdown, CompanySettings, MaterialPresetName } from "@shared/schema";
+import type { Measurement, RoofingBreakdown, CompanySettings, RoofGeometry, MaterialPresetName } from "@shared/schema";
 import { materialPresetsData } from "@shared/schema";
 
 async function fetchImageAsDataUrl(url: string): Promise<string | null> {
@@ -293,6 +293,54 @@ async function buildPDF(
     doc.text("Total", margin + 3, y + 4);
     doc.text(String(total), margin + 60, y + 4);
     y += 14;
+  }
+
+  // ── Linear Measurements table ────────────────────────────────────────────
+  const geo = measurement.roofGeometry as RoofGeometry | null;
+  if (geo) {
+    checkPage(60);
+    doc.setFontSize(12);
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(30, 64, 175);
+    doc.text("Linear Measurements", margin, y);
+    doc.setDrawColor(30, 64, 175);
+    doc.setLineWidth(0.5);
+    doc.line(margin, y + 2, margin + contentWidth, y + 2);
+    y += 10;
+
+    const linColW = [60, 40, 70];
+    const linHeaders = ["Edge Type", "Length", "Use"];
+
+    doc.setFontSize(9);
+    doc.setFillColor(30, 64, 175);
+    doc.rect(margin, y - 4, contentWidth, 10, "F");
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(255, 255, 255);
+    let lxp = margin + 3;
+    linHeaders.forEach((h, i) => { doc.text(h, lxp, y + 2); lxp += linColW[i]; });
+    y += 10;
+
+    const linRows: [string, string, string][] = [
+      ["Ridge", `${geo.ridgeLinFt ?? 0} lin ft`, "Ridge cap shingles"],
+      ["Hip", `${geo.hipLinFt ?? 0} lin ft`, "Hip cap / flashing"],
+      ["Valley", `${geo.valleyLinFt ?? 0} lin ft`, "Valley flashing"],
+      ["Eave", `${geo.eavePerimeterLinFt ?? 0} lin ft`, "Gutters / drip edge"],
+      ["Rake", `${geo.rakeLinFt ?? 0} lin ft`, "Rake trim / drip edge"],
+    ];
+
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(0, 0, 0);
+    linRows.forEach((row, idx) => {
+      checkPage(12);
+      if (idx % 2 === 0) {
+        doc.setFillColor(245, 247, 255);
+        doc.rect(margin, y - 3, contentWidth, 9, "F");
+      }
+      lxp = margin + 3;
+      row.forEach((cell, i) => { doc.setFontSize(9); doc.text(cell, lxp, y + 2); lxp += linColW[i]; });
+      y += 9;
+    });
+    y += 6;
   }
 
   // ── Roof Faces breakdown ──────────────────────────────────────────────────

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { Satellite, Download, ArrowLeft, CheckCircle, Loader2, MapPin, Ruler, Layers, Calendar, Share2, Check } from "lucide-react";
+import { Satellite, Download, ArrowLeft, CheckCircle, Loader2, MapPin, Ruler, Layers, Calendar, Share2, Check, Minus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
@@ -302,6 +302,8 @@ export default function RoofSuccess() {
             </Card>
           )}
 
+          <LinearMeasurementsCard geometry={measurement.roofGeometry as RoofGeometry | null} />
+
           {presetBreakdown && (
             <Card className="mb-6 border-border/50">
               <CardHeader className="pb-2">
@@ -378,5 +380,41 @@ export default function RoofSuccess() {
         </main>
       </div>
     </>
+  );
+}
+
+function LinearMeasurementsCard({ geometry }: { geometry: RoofGeometry | null }) {
+  if (!geometry) return null;
+  const edges = [
+    { label: "Ridge", value: geometry.ridgeLinFt ?? 0 },
+    { label: "Hip", value: geometry.hipLinFt ?? 0 },
+    { label: "Valley", value: geometry.valleyLinFt ?? 0 },
+    { label: "Eave", value: geometry.eavePerimeterLinFt ?? 0 },
+    { label: "Rake", value: geometry.rakeLinFt ?? 0 },
+  ];
+  return (
+    <Card className="mb-6 border-border/50" data-testid="card-linear-measurements">
+      <CardHeader className="pb-2">
+        <CardTitle className="text-base flex items-center gap-2">
+          <Minus className="w-4 h-4 text-blue-600" />
+          Linear Measurements
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          {edges.map((edge) => (
+            <div
+              key={edge.label}
+              className="bg-secondary/30 rounded-lg p-2 text-center border border-border/30"
+              data-testid={`text-linear-${edge.label.toLowerCase()}`}
+            >
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">{edge.label}</p>
+              <p className="text-base font-bold tabular-nums text-foreground">{edge.value}</p>
+              <p className="text-[10px] text-muted-foreground">lin ft</p>
+            </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
   );
 }

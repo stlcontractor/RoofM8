@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Ruler, Maximize, FileImage, Briefcase, MapPin, Calendar, Satellite, Share2, Check } from "lucide-react";
+import { Ruler, Maximize, FileImage, Briefcase, MapPin, Calendar, Satellite, Share2, Check, Minus } from "lucide-react";
 import { format, isValid } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useMeasurement } from "@/hooks/use-measurements";
 import { MaterialsBreakdown } from "./materials-breakdown";
 import { useToast } from "@/hooks/use-toast";
+import type { RoofGeometry } from "@shared/schema";
 
 export function MeasurementDetail({ id }: { id: number | null }) {
   const { data: measurement, isLoading } = useMeasurement(id);
@@ -200,7 +201,46 @@ export function MeasurementDetail({ id }: { id: number | null }) {
         </CardContent>
       </Card>
 
+      <LinearMeasurementsCard geometry={measurement.roofGeometry as RoofGeometry | null} />
+
       <MaterialsBreakdown measurement={measurement} />
     </div>
+  );
+}
+
+function LinearMeasurementsCard({ geometry }: { geometry: RoofGeometry | null }) {
+  if (!geometry) return null;
+  const edges = [
+    { label: "Ridge", value: geometry.ridgeLinFt ?? 0 },
+    { label: "Hip", value: geometry.hipLinFt ?? 0 },
+    { label: "Valley", value: geometry.valleyLinFt ?? 0 },
+    { label: "Eave", value: geometry.eavePerimeterLinFt ?? 0 },
+    { label: "Rake", value: geometry.rakeLinFt ?? 0 },
+  ];
+  return (
+    <Card className="shadow-soft border-border/50" data-testid="card-linear-measurements">
+      <CardHeader>
+        <CardTitle className="text-base flex items-center gap-2">
+          <Minus className="w-4 h-4 text-primary" />
+          Linear Measurements
+        </CardTitle>
+        <CardDescription className="text-xs">Edge lengths for guttering, flashing, and trim</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          {edges.map((edge) => (
+            <div
+              key={edge.label}
+              className="bg-secondary/30 rounded-lg p-3 text-center border border-border/30"
+              data-testid={`text-linear-${edge.label.toLowerCase()}`}
+            >
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium mb-1">{edge.label}</p>
+              <p className="text-lg font-bold tabular-nums text-foreground">{edge.value}</p>
+              <p className="text-[10px] text-muted-foreground">lin ft</p>
+            </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
   );
 }

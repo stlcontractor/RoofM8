@@ -44,7 +44,9 @@ export const roofGeometrySchema = z.object({
   ridgeLinFt: z.number(),
   hipLinFt: z.number(),
   valleyCount: z.number().optional(),
+  valleyLinFt: z.number().default(0),
   eavePerimeterLinFt: z.number(),
+  rakeLinFt: z.number().default(0),
   wallIntersectionLinFt: z.number(),
 });
 

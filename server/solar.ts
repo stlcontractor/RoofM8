@@ -177,7 +177,9 @@ export class GoogleSolarClient {
 
     const ridgeLinFt = this.estimateRidgeLength(segments, totalAreaSqFt);
     const hipLinFt = this.estimateHipLength(segments, totalAreaSqFt);
+    const valleyLinFt = this.estimateValleyLength(segments, totalAreaSqFt);
     const eavePerimeterLinFt = this.estimateEavePerimeter(totalAreaSqFt, segments);
+    const rakeLinFt = this.estimateRakeLength(segments, totalAreaSqFt);
     const wallIntersectionLinFt = this.estimateWallIntersections(segments);
 
     const totalSqFt = totalAreaSqFt || Math.round(solarPotential.maxArraySqFt) || 0;
@@ -219,7 +221,9 @@ export class GoogleSolarClient {
         ridgeLinFt,
         hipLinFt,
         valleyCount,
+        valleyLinFt,
         eavePerimeterLinFt,
+        rakeLinFt,
         wallIntersectionLinFt,
       },
     };
@@ -236,6 +240,16 @@ export class GoogleSolarClient {
     return Math.round(avgDim * 0.4 * Math.min(segments.length - 2, 4));
   }
 
+  private estimateValleyLength(segments: { areaSqFt: number; pitchDegrees: number }[], totalArea: number): number {
+    if (segments.length <= 2) return 0;
+    const avgDim = Math.sqrt(totalArea);
+    const pitches = segments.map(s => s.pitchDegrees);
+    const uniquePitches = new Set(pitches);
+    const intersections = Math.max(0, segments.length - 2);
+    const complexityFactor = uniquePitches.size >= 3 ? 0.5 : 0.35;
+    return Math.round(avgDim * complexityFactor * Math.min(intersections, 4));
+  }
+
   private estimateEavePerimeter(totalArea: number, segments: { areaSqFt: number; pitchDegrees: number }[]): number {
     const avgDim = Math.sqrt(totalArea);
     const perimeterFactor = segments.length >= 4 ? 3.2 : 2.8;
@@ -249,6 +263,15 @@ export class GoogleSolarClient {
     if (uniquePitches.size >= 3) return Math.max(2, segments.length - 2);
     if (segments.length >= 4) return Math.floor((segments.length - 2) / 2);
     return 0;
+  }
+
+  private estimateRakeLength(segments: { areaSqFt: number; pitchDegrees: number }[], totalArea: number): number {
+    if (segments.length === 0) return 0;
+    const avgDim = Math.sqrt(totalArea);
+    const avgPitchRad = segments.reduce((s, seg) => s + seg.pitchDegrees, 0) / segments.length * (Math.PI / 180);
+    const slopeLength = avgDim / (2 * Math.cos(avgPitchRad));
+    const gableEnds = segments.length <= 2 ? 2 : Math.max(2, Math.round(segments.length * 0.5));
+    return Math.round(slopeLength * 2 * gableEnds * 0.5);
   }
 
   private estimateWallIntersections(segments: { areaSqFt: number }[]): number {
@@ -286,7 +309,9 @@ export class GoogleSolarClient {
         totalAreaSqFt: totalSqFt,
         ridgeLinFt: Math.round(avgDim * 0.6),
         hipLinFt: Math.round(avgDim * 0.8),
+        valleyLinFt: Math.round(avgDim * 0.5),
         eavePerimeterLinFt: Math.round(avgDim * 3.0),
+        rakeLinFt: Math.round(avgDim * 0.7),
         wallIntersectionLinFt: Math.round(segments.length * 6),
       },
     };

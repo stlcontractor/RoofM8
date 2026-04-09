@@ -1011,7 +1011,9 @@ export async function registerRoutes(
         totalAreaSqFt: Math.round(newTotal),
         ridgeLinFt: Math.round(newRidgeHip * ridgeFraction),
         hipLinFt: Math.round(newRidgeHip * (1 - ridgeFraction)),
+        valleyLinFt: geometry.valleyLinFt ?? 0,
         eavePerimeterLinFt: overrides.dripEdgeLinFt ?? geometry.eavePerimeterLinFt,
+        rakeLinFt: geometry.rakeLinFt ?? 0,
         wallIntersectionLinFt: overrides.stepFlashingLinFt ?? geometry.wallIntersectionLinFt,
       };
 
