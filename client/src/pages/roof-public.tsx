@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
+import { AddressAutocomplete } from "@/components/address-autocomplete";
 
 export default function RoofPublic() {
   const [email, setEmail] = useState("");
@@ -109,12 +110,11 @@ export default function RoofPublic() {
                   <label htmlFor="address" className="block text-sm font-medium text-foreground mb-1.5">
                     Property Address
                   </label>
-                  <Input
+                  <AddressAutocomplete
                     id="address"
-                    type="text"
                     placeholder="123 Main St, City, State ZIP"
                     value={address}
-                    onChange={(e) => setAddress(e.target.value)}
+                    onChange={setAddress}
                     required
                     data-testid="input-address"
                     className="h-12 text-base"

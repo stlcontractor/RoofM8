@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { useCreateMeasurement } from "@/hooks/use-measurements";
 import { api } from "@shared/routes";
 import { useAuth } from "@/hooks/use-auth";
+import { AddressAutocomplete } from "@/components/address-autocomplete";
 
 type FormValues = z.infer<typeof api.measurements.create.input>;
 
@@ -63,11 +64,14 @@ export function MeasurementForm({ onSuccess }: { onSuccess?: (id: number) => voi
                   <FormLabel className="text-xs">Property Address</FormLabel>
                   <FormControl>
                     <div className="relative">
-                      <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-                      <Input 
-                        placeholder="123 Main St, Springfield, IL" 
+                      <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground z-10" />
+                      <AddressAutocomplete
+                        placeholder="123 Main St, Springfield, IL"
                         className="pl-9 h-10 text-sm"
-                        {...field} 
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        name={field.name}
                         disabled={!!isOutOfMeasurements}
                         data-testid="input-address"
                       />

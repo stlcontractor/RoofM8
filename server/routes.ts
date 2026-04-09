@@ -905,6 +905,11 @@ export async function registerRoutes(
     res.json(settings ?? { companyName: "", phone: "", abn: "", licenseNumber: "", contactEmail: "" });
   });
 
+  app.get("/api/public/google-places-key", (_req, res) => {
+    const key = process.env.GOOGLE_PLACES_BROWSER_KEY || "";
+    res.json({ key });
+  });
+
   // ── Public Roof Measurement Purchase Flow ──────────────────────────────────
   // Step 1: Create checkout session — user provides email + address, gets redirected to Stripe
   app.post("/api/public/checkout", async (req, res) => {

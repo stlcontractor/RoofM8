@@ -81,7 +81,8 @@ To register RoofM8 as a ServiceM8 addon:
 ## Deployment
 - **Production URL:** https://roof-m-8--lgregorybuildin.replit.app
 - **Environment Variables:**
-  - `GOOGLE_API_KEY` - Google Maps/Solar API key (provided by RoofM8)
+  - `GOOGLE_API_KEY` - Google Maps/Solar API key for server-side use (provided by RoofM8)
+  - `GOOGLE_PLACES_BROWSER_KEY` - Browser-restricted Google API key for Places Autocomplete (should be restricted to Places API + HTTP referrers in Google Cloud Console)
   - `SESSION_SECRET` - Session encryption (managed by Replit)
   - `DATABASE_URL` - PostgreSQL connection (managed by Replit)
 
@@ -142,6 +143,14 @@ To register RoofM8 as a ServiceM8 addon:
 - **Assets:** AI-generated demo video (`attached_assets/generated_videos/skywalk_demo.mp4`) and 4 screenshot images in `attached_assets/generated_images/`
 - **Navigation:** Links to `/roof` (Get a Report), `/login` (Sign In), `/privacy`
 - **File:** `client/src/pages/website.tsx`
+
+## Address Autocomplete
+- **Component:** `client/src/components/address-autocomplete.tsx` — reusable Google Places Autocomplete wrapper
+- **How it works:** Fetches browser-restricted Google API key from `GET /api/public/google-places-key`, dynamically loads Google Maps JS SDK, initializes Places Autocomplete restricted to street addresses
+- **API Key:** Uses `GOOGLE_PLACES_BROWSER_KEY` env var (separate from `GOOGLE_API_KEY` used server-side for Solar/Geocoding). The browser key should be restricted to Places API and HTTP referrers in Google Cloud Console.
+- **Integrated in:** `/roof` page (roof-public.tsx) and dashboard measurement form (measurement-form.tsx)
+- **Graceful degradation:** If API key is missing or Google Maps fails to load, the input works as a plain text field
+- **Mobile:** CSS styles for `.pac-container` ensure proper z-index, touch targets (min-height 44px), and responsive width on mobile
 
 ## Future Enhancements
 - Integrate with real ServiceM8 marketplace for subscription verification
