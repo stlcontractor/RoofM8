@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { generatePDF } from "@/lib/pdf-generator";
 import { useToast } from "@/hooks/use-toast";
+import { MaterialComparisonTable, CostEstimator } from "@/components/material-comparison";
 import type { Measurement, RoofingBreakdown, RoofGeometry, MaterialPresetName } from "@shared/schema";
 import { materialPresetsData, materialPresetNames } from "@shared/schema";
 
@@ -359,6 +360,22 @@ export default function RoofSuccess() {
                 </div>
               </CardContent>
             </Card>
+          )}
+
+          {breakdown && (
+            <MaterialComparisonTable
+              breakdown={breakdown}
+              geometry={geometry ?? null}
+              selectedPreset={selectedPreset}
+            />
+          )}
+
+          {breakdown && (
+            <CostEstimator
+              breakdown={breakdown}
+              geometry={geometry ?? null}
+              selectedPreset={selectedPreset}
+            />
           )}
 
           <div className="space-y-3">

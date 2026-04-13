@@ -7,6 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { generatePDF } from "@/lib/pdf-generator";
+import { MaterialComparisonTable, CostEstimator } from "@/components/material-comparison";
+import { AlertTriangle } from "lucide-react";
 import type { Measurement, RoofingBreakdown, RoofGeometry, MaterialPresetName } from "@shared/schema";
 import { materialPresetsData, materialPresetNames } from "@shared/schema";
 
@@ -167,12 +169,24 @@ export default function SharedReport() {
           <p className="text-sm text-muted-foreground">
             Measured {measurement.createdAt ? new Date(measurement.createdAt).toLocaleDateString() : "today"}
           </p>
-          {measurement.imageryDate && !isNaN(new Date(measurement.imageryDate + "T00:00:00").getTime()) && (
-            <p className="text-xs text-muted-foreground flex items-center gap-1 mt-1" data-testid="text-imagery-date">
-              <Calendar className="w-3 h-3" />
-              Satellite imagery date: {new Date(measurement.imageryDate + "T00:00:00").toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}
-            </p>
-          )}
+          {measurement.imageryDate && !isNaN(new Date(measurement.imageryDate + "T00:00:00").getTime()) && (() => {
+            const imageryDateObj = new Date(measurement.imageryDate + "T00:00:00");
+            const monthsAgo = Math.floor((Date.now() - imageryDateObj.getTime()) / (1000 * 60 * 60 * 24 * 30.44));
+            return (
+              <>
+                <p className="text-xs text-muted-foreground flex items-center gap-1 mt-1" data-testid="text-imagery-date">
+                  <Calendar className="w-3 h-3" />
+                  Satellite imagery date: {imageryDateObj.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}
+                </p>
+                {monthsAgo >= 6 && (
+                  <p className="text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1 mt-1" data-testid="text-imagery-freshness">
+                    <AlertTriangle className="w-3 h-3" />
+                    Imagery captured {monthsAgo} months ago — verify current roof condition on-site
+                  </p>
+                )}
+              </>
+            );
+          })()}
         </div>
 
         <div className="grid grid-cols-3 gap-3 mb-6">
@@ -295,6 +309,22 @@ export default function SharedReport() {
               </div>
             </CardContent>
           </Card>
+        )}
+
+        {breakdown && (
+          <MaterialComparisonTable
+            breakdown={breakdown}
+            geometry={geometry ?? null}
+            selectedPreset={selectedPreset}
+          />
+        )}
+
+        {breakdown && (
+          <CostEstimator
+            breakdown={breakdown}
+            geometry={geometry ?? null}
+            selectedPreset={selectedPreset}
+          />
         )}
 
         <div className="space-y-3">
