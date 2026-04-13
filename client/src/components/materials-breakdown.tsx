@@ -13,6 +13,8 @@ import type { RoofingBreakdown, PipeBoot, Measurement, RoofGeometry, MaterialPre
 import { materialPresetsData, materialPresetNames } from "@shared/schema";
 import { generatePDF, generatePDFBase64 } from "@/lib/pdf-generator";
 import { useToast } from "@/hooks/use-toast";
+import { useQuery } from "@tanstack/react-query";
+import type { CompanySettings } from "@shared/schema";
 
 const PIPE_BOOT_SIZES = ['1½"', '2"', '3"', '4"'];
 
@@ -61,6 +63,9 @@ export function MaterialsBreakdown({ measurement }: { measurement: Measurement }
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const updatePipeBoots = useUpdatePipeBoots();
   const { toast } = useToast();
+  const { data: companySettings } = useQuery<Partial<CompanySettings>>({
+    queryKey: ["/api/settings/company"],
+  });
 
   const presetBreakdown = useMemo(() => {
     if (!breakdown) return null;
@@ -109,12 +114,12 @@ export function MaterialsBreakdown({ measurement }: { measurement: Measurement }
     setIsGeneratingPdf(true);
     try {
       const pdfBreakdown = { ...presetBreakdown, pipeBoots };
-      await generatePDF(measurement, pdfBreakdown);
+      await generatePDF(measurement, pdfBreakdown, companySettings);
       toast({ title: "PDF Downloaded", description: "Your materials breakdown report has been saved." });
 
       if (measurement.jobId) {
         try {
-          const pdfBase64 = await generatePDFBase64(measurement, pdfBreakdown);
+          const pdfBase64 = await generatePDFBase64(measurement, pdfBreakdown, companySettings);
           const res = await fetch(`/api/measurements/${measurement.id}/post-diary`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },

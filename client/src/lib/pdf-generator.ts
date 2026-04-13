@@ -28,6 +28,12 @@ export async function fetchCompanySettings(): Promise<Partial<CompanySettings>> 
   }
 }
 
+function hexToRgb(hex: string): [number, number, number] | null {
+  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+  if (!result) return null;
+  return [parseInt(result[1], 16), parseInt(result[2], 16), parseInt(result[3], 16)];
+}
+
 async function buildPDF(
   measurement: Measurement,
   breakdown: RoofingBreakdown,
@@ -40,6 +46,11 @@ async function buildPDF(
   const contentWidth = pageWidth - margin * 2;
   let y = margin;
 
+  const brandRgb = company.brandColor ? hexToRgb(company.brandColor) : null;
+  const headerR = brandRgb ? brandRgb[0] : 30;
+  const headerG = brandRgb ? brandRgb[1] : 64;
+  const headerB = brandRgb ? brandRgb[2] : 175;
+
   function checkPage(needed = 20) {
     if (y + needed > pageHeight - margin) {
       doc.addPage();
@@ -48,20 +59,39 @@ async function buildPDF(
   }
 
   // ── Header bar ─────────────────────────────────────────────────────────────
-  doc.setFillColor(30, 64, 175);
+  doc.setFillColor(headerR, headerG, headerB);
   doc.rect(0, 0, pageWidth, 48, "F");
 
   const hasCompany = !!(company.companyName);
+  const hasLogo = !!(company.logoUrl);
 
-  // Left: company name (or Skywalk fallback) + "Roof Quote"
+  let textStartX = margin;
+  if (hasLogo) {
+    try {
+      const logoSize = 28;
+      let imgFormat = "PNG";
+      const mimeMatch = company.logoUrl!.match(/^data:image\/(png|jpe?g|webp);/i);
+      if (mimeMatch) {
+        const mime = mimeMatch[1].toLowerCase();
+        if (mime === "jpeg" || mime === "jpg") imgFormat = "JPEG";
+        else if (mime === "png") imgFormat = "PNG";
+        else if (mime === "webp") imgFormat = "WEBP";
+      }
+      doc.addImage(company.logoUrl!, imgFormat, margin, 6, logoSize, logoSize);
+      textStartX = margin + logoSize + 6;
+    } catch {
+      textStartX = margin;
+    }
+  }
+
   doc.setFontSize(hasCompany ? 20 : 24);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(255, 255, 255);
-  doc.text(hasCompany ? company.companyName! : "Skywalk", margin, 16);
+  doc.text(hasCompany ? company.companyName! : "Skywalk", textStartX, 16);
 
   doc.setFontSize(10);
   doc.setFont("helvetica", "normal");
-  doc.text(hasCompany ? "Powered by Skywalk" : "Roof Measurement & Materials Quote", margin, 26);
+  doc.text(hasCompany ? "Powered by Skywalk" : "Roof Measurement & Materials Quote", textStartX, 26);
 
   // Right: company contact info
   const dateStr = new Date().toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric" });
@@ -95,7 +125,7 @@ async function buildPDF(
 
   doc.setFontSize(10);
   doc.setFont("helvetica", "bold");
-  doc.setTextColor(30, 64, 175);
+  doc.setTextColor(headerR, headerG, headerB);
   doc.text("JOB DETAILS", margin + 4, y + 1);
   y += 8;
 
@@ -129,9 +159,9 @@ async function buildPDF(
     checkPage(80);
     doc.setFontSize(12);
     doc.setFont("helvetica", "bold");
-    doc.setTextColor(30, 64, 175);
+    doc.setTextColor(headerR, headerG, headerB);
     doc.text("Satellite Roof View", margin, y);
-    doc.setDrawColor(30, 64, 175);
+    doc.setDrawColor(headerR, headerG, headerB);
     doc.setLineWidth(0.5);
     doc.line(margin, y + 2, margin + contentWidth, y + 2);
     y += 8;
@@ -154,9 +184,9 @@ async function buildPDF(
   checkPage(60);
   doc.setFontSize(12);
   doc.setFont("helvetica", "bold");
-  doc.setTextColor(30, 64, 175);
+  doc.setTextColor(headerR, headerG, headerB);
   doc.text("Quote Summary", margin, y);
-  doc.setDrawColor(30, 64, 175);
+  doc.setDrawColor(headerR, headerG, headerB);
   doc.setLineWidth(0.5);
   doc.line(margin, y + 2, margin + contentWidth, y + 2);
   y += 10;
@@ -187,7 +217,7 @@ async function buildPDF(
     doc.text(item.label.toUpperCase(), boxX + 4, y + 3);
     doc.setFontSize(14);
     doc.setFont("helvetica", "bold");
-    doc.setTextColor(30, 64, 175);
+    doc.setTextColor(headerR, headerG, headerB);
     doc.text(`${item.value}`, boxX + 4, y + 12);
     doc.setFontSize(8);
     doc.setFont("helvetica", "normal");
@@ -208,9 +238,9 @@ async function buildPDF(
   checkPage(70);
   doc.setFontSize(12);
   doc.setFont("helvetica", "bold");
-  doc.setTextColor(30, 64, 175);
+  doc.setTextColor(headerR, headerG, headerB);
   doc.text("Full Materials List", margin, y);
-  doc.setDrawColor(30, 64, 175);
+  doc.setDrawColor(headerR, headerG, headerB);
   doc.setLineWidth(0.5);
   doc.line(margin, y + 2, margin + contentWidth, y + 2);
   y += 10;
@@ -219,7 +249,7 @@ async function buildPDF(
   const headers = ["Material", "Qty", "Unit", "Notes"];
 
   doc.setFontSize(9);
-  doc.setFillColor(30, 64, 175);
+  doc.setFillColor(headerR, headerG, headerB);
   doc.rect(margin, y - 4, contentWidth, 10, "F");
   doc.setFont("helvetica", "bold");
   doc.setTextColor(255, 255, 255);
@@ -257,15 +287,15 @@ async function buildPDF(
     checkPage(40);
     doc.setFontSize(12);
     doc.setFont("helvetica", "bold");
-    doc.setTextColor(30, 64, 175);
+    doc.setTextColor(headerR, headerG, headerB);
     doc.text("Pipe Boots", margin, y);
-    doc.setDrawColor(30, 64, 175);
+    doc.setDrawColor(headerR, headerG, headerB);
     doc.setLineWidth(0.5);
     doc.line(margin, y + 2, margin + contentWidth, y + 2);
     y += 10;
 
     doc.setFontSize(9);
-    doc.setFillColor(30, 64, 175);
+    doc.setFillColor(headerR, headerG, headerB);
     doc.rect(margin, y - 4, contentWidth, 10, "F");
     doc.setFont("helvetica", "bold");
     doc.setTextColor(255, 255, 255);
@@ -289,7 +319,7 @@ async function buildPDF(
     doc.setFont("helvetica", "bold");
     doc.setFillColor(220, 230, 255);
     doc.rect(margin, y - 2, contentWidth, 9, "F");
-    doc.setTextColor(30, 64, 175);
+    doc.setTextColor(headerR, headerG, headerB);
     doc.text("Total", margin + 3, y + 4);
     doc.text(String(total), margin + 60, y + 4);
     y += 14;
@@ -301,9 +331,9 @@ async function buildPDF(
     checkPage(60);
     doc.setFontSize(12);
     doc.setFont("helvetica", "bold");
-    doc.setTextColor(30, 64, 175);
+    doc.setTextColor(headerR, headerG, headerB);
     doc.text("Linear Measurements", margin, y);
-    doc.setDrawColor(30, 64, 175);
+    doc.setDrawColor(headerR, headerG, headerB);
     doc.setLineWidth(0.5);
     doc.line(margin, y + 2, margin + contentWidth, y + 2);
     y += 10;
@@ -312,7 +342,7 @@ async function buildPDF(
     const linHeaders = ["Edge Type", "Length", "Use"];
 
     doc.setFontSize(9);
-    doc.setFillColor(30, 64, 175);
+    doc.setFillColor(headerR, headerG, headerB);
     doc.rect(margin, y - 4, contentWidth, 10, "F");
     doc.setFont("helvetica", "bold");
     doc.setTextColor(255, 255, 255);
@@ -349,9 +379,9 @@ async function buildPDF(
     checkPage(20 + pitchData.length * 9);
     doc.setFontSize(12);
     doc.setFont("helvetica", "bold");
-    doc.setTextColor(30, 64, 175);
+    doc.setTextColor(headerR, headerG, headerB);
     doc.text("Roof Faces", margin, y);
-    doc.setDrawColor(30, 64, 175);
+    doc.setDrawColor(headerR, headerG, headerB);
     doc.setLineWidth(0.5);
     doc.line(margin, y + 2, margin + contentWidth, y + 2);
     y += 10;
@@ -388,9 +418,9 @@ async function buildPDF(
   checkPage(35);
   doc.setFontSize(12);
   doc.setFont("helvetica", "bold");
-  doc.setTextColor(30, 64, 175);
+  doc.setTextColor(headerR, headerG, headerB);
   doc.text("Roof Statistics", margin, y);
-  doc.setDrawColor(30, 64, 175);
+  doc.setDrawColor(headerR, headerG, headerB);
   doc.setLineWidth(0.5);
   doc.line(margin, y + 2, margin + contentWidth, y + 2);
   y += 10;
@@ -434,15 +464,15 @@ async function buildPDF(
   return doc;
 }
 
-export async function generatePDF(measurement: Measurement, breakdown: RoofingBreakdown): Promise<void> {
-  const company = await fetchCompanySettings();
+export async function generatePDF(measurement: Measurement, breakdown: RoofingBreakdown, companyOverride?: Partial<CompanySettings>): Promise<void> {
+  const company = companyOverride ?? await fetchCompanySettings();
   const doc = await buildPDF(measurement, breakdown, company);
   const filename = `Skywalk-${(measurement.jobId ?? measurement.address).replace(/[^a-zA-Z0-9]/g, "-")}.pdf`;
   doc.save(filename);
 }
 
-export async function generatePDFBase64(measurement: Measurement, breakdown: RoofingBreakdown): Promise<string> {
-  const company = await fetchCompanySettings();
+export async function generatePDFBase64(measurement: Measurement, breakdown: RoofingBreakdown, companyOverride?: Partial<CompanySettings>): Promise<string> {
+  const company = companyOverride ?? await fetchCompanySettings();
   const doc = await buildPDF(measurement, breakdown, company);
   return doc.output("datauristring").split(",")[1];
 }

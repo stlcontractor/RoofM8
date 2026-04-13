@@ -1040,7 +1040,7 @@ export async function registerRoutes(
     if (!userId) return res.status(401).json({ message: "Unauthorized" });
 
     const settings = await storage.getCompanySettings();
-    res.json(settings ?? { companyName: "", phone: "", abn: "", licenseNumber: "", contactEmail: "" });
+    res.json(settings ?? { companyName: "", phone: "", abn: "", licenseNumber: "", contactEmail: "", logoUrl: "", brandColor: "" });
   });
 
   app.put("/api/settings/company", async (req, res) => {
@@ -1056,6 +1056,11 @@ export async function registerRoutes(
       abn: z.string().max(20).optional(),
       licenseNumber: z.string().max(50).optional(),
       contactEmail: z.string().email().or(z.literal("")).optional(),
+      brandColor: z.string().max(20).regex(/^(#[0-9a-fA-F]{6})?$/, "Invalid color format").optional(),
+      logoUrl: z.string().max(700000).refine(
+        (v) => !v || v === "" || /^data:image\/(png|jpe?g|webp);base64,/.test(v),
+        "Logo must be a PNG, JPEG, or WebP image"
+      ).optional(),
     });
 
     try {
@@ -1068,10 +1073,11 @@ export async function registerRoutes(
     }
   });
 
-  // Public endpoint — used by embed iframe to get branding for PDF
   app.get("/api/public/company", async (_req, res) => {
     const settings = await storage.getCompanySettings();
-    res.json(settings ?? { companyName: "", phone: "", abn: "", licenseNumber: "", contactEmail: "" });
+    const base = settings ?? { companyName: "", phone: "", abn: "", licenseNumber: "", contactEmail: "" };
+    const { logoUrl: _l, brandColor: _b, ...publicFields } = base as Record<string, unknown>;
+    res.json(publicFields);
   });
 
   app.get("/api/public/google-places-key", (_req, res) => {

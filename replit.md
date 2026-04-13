@@ -1,77 +1,42 @@
 # Skywalk - ServiceM8 Roof Measurement Addon
 
-## Project Overview
-Skywalk is a web-based roof measurement addon for ServiceM8 that uses the Google Solar API to automatically measure properties. It features email/password authentication with per-tier measurement limits (default 10 measurements per subscription tier). It is designed as a ServiceM8 Partner Platform addon with a manifest, event callback, and embeddable job view.
+## Overview
+Skywalk is a web-based addon for ServiceM8 that automates roof measurements using the Google Solar API. It integrates with ServiceM8 as a Partner Platform addon, offering email/password authentication, per-tier measurement limits, and features an embeddable job view. Its core purpose is to provide quick, accurate roofing breakdowns and cost estimates, streamlining the quoting process for ServiceM8 users. The project aims to become a key tool for roofing contractors, enhancing efficiency and accuracy in their operations.
 
-## Architecture
+## User Preferences
+I prefer clear and concise communication.
+I value modular and maintainable code.
+I prefer an iterative development approach with regular feedback.
+Please ask for confirmation before implementing significant architectural changes or adding new external dependencies.
+Ensure all database migrations are handled carefully.
 
-### Backend (Express.js + TypeScript)
-- **Authentication:** Email/password login with SHA256 hashing, 7-day session cookies
-- **Database:** PostgreSQL with Drizzle ORM
-- **API Routes:**
-  - `POST /api/auth/login` - Email/password login (field: `email`)
-  - `GET /api/auth/me` - Get current user
-  - `POST /api/auth/logout` - Logout
-  - `GET /api/measurements` - List all measurements
-  - `GET /api/measurements/:id` - Get specific measurement
-  - `POST /api/measurements` - Create new measurement (checks limit, computes roofing breakdown)
-  - `PATCH /api/measurements/:id/pipe-boots` - Override pipe boot sizes/quantities
-  - `POST /api/measurements/:id/post-diary` - Post PDF report to ServiceM8 job diary
-  - `GET /manifest.json` - ServiceM8 addon manifest (URLs auto-generated from request host)
-  - `POST /api/sm8/event` - ServiceM8 event callback; verifies HMAC-SHA256 JWT, creates addon session, returns embed URL
-  - `GET /api/sm8/session/:token` - Returns addon session data (jobId, address, measurementId)
-  - `POST /api/sm8/measure` - Runs Google Solar measurement for a session's address; checks for existing jobId measurement first; returns complexity detection + cost estimates
-  - `POST /api/sm8/recalculate` - Recalculates with new waste factor and tier selection, updates DB
-  - `POST /api/sm8/diary` - Posts PDF to ServiceM8 job diary using session's SM8 access token
-  - `GET /api/prices` - Returns all material prices grouped by tier (good/better/best) + last updated date
-  - `PUT /api/prices` - Admin: bulk update material prices
-  - `POST /api/admin/prices/refresh` - Admin: apply quarterly 3% inflation adjustment to all prices
-  - `GET /api/admin/users` - Admin: list all users
-  - `POST /api/admin/users` - Admin: create user (email, password, limit, isAdmin)
-  - `PATCH /api/admin/users/:id` - Admin: update user limit/password/isAdmin
-  - `DELETE /api/admin/users/:id` - Admin: delete user (cannot delete own account)
+## System Architecture
 
-### Frontend (React + TypeScript + Vite)
-- **Pages:**
-  - `/login` - Login page (public) — email + password
-  - `/` - Dashboard with measurement list (searchable, sortable by date, filterable by date range) and form
-  - `/settings` - Settings page with 3 tabs: Integration, Material Prices, Users (admin only)
-  - `/embed?token=<token>` - ServiceM8 job embed (no login required); auto-measures, waste factor selector with auto-detection, Good/Better/Best tier selector with line-item costs, download PDF, post to diary
-- **Authentication:** `useAuth()` hook manages user state via React Query
-- **Measurement Tracking:** UI shows `X/10 measurements used` in sidebar
+### UI/UX Decisions
+The application features a modern, responsive design with a dark mode option, persisted via local storage. Key UI components include a searchable and sortable measurement list, a configurable settings page, and a dedicated embed view for ServiceM8. Accessibility is prioritized with semantic HTML, `aria-labels`, and responsive styling for various devices.
 
-### Material Presets
-- **4 presets:** Colorbond Steel, Concrete Tile, Terracotta Tile, Asphalt Shingle
-- Each preset defines: unit name, coverage per unit (sq ft), overlap factor, ridge/hip cap types
-- Preset selector available on measurement detail page and public roof report page
-- PDF report reflects selected material type and adjusted quantities
-- Per-face waste calculation considers: hip/ridge ratio, valley count, segment count, pitch, face area
+### Technical Implementations
+The backend is built with Express.js and TypeScript, utilizing PostgreSQL with Drizzle ORM for data persistence. Authentication is managed via email/password login with SHA256 hashing and session cookies. The frontend is a React, TypeScript, and Vite application, leveraging React Query for state management.
 
-### Database Schema
-- **users table:** id, email (unique), password (SHA256), isAdmin (0/1), measurementsUsed, measurementsLimit, teamId (nullable FK), teamRole (owner/member), createdAt, updatedAt
-- **teams table:** id, name, ownerId, measurementsUsed, measurementsLimit, createdAt
-- **team_invitations table:** id, teamId, email, token (unique), status (pending/accepted), createdAt
-- **measurements table:** id, userId (nullable), address, jobId (optional), totalSqFt, pitchData, diagramUrl, roofGeometry (JSONB with valleyCount), roofingBreakdown (JSONB with materialPreset, coverageUnits, perFaceWaste), wasteFactor, imageryDate (text, nullable — YYYY-MM-DD from Google Solar API), shareToken (unique, auto-generated on creation), pricingTier, costEstimates (JSONB array), createdAt
-- **material_prices table:** id, tier (good/better/best), material (shingles/underlayment/etc.), pricePerUnit, updatedAt
+### Feature Specifications
+- **Authentication & Authorization:** Email/password login, SHA256 hashing, 7-day session cookies. Admin roles for user and pricing management.
+- **Measurement Management:** Creation, retrieval, and update of roof measurements. Includes automatic computation of roofing breakdowns and cost estimates.
+- **Material Presets:** Four predefined material presets (Colorbond Steel, Concrete Tile, Terracotta Tile, Asphalt Shingle) with configurable unit, coverage, and overlap factors.
+- **ServiceM8 Integration:** Manifest-driven addon with event callbacks, embeddable job view, and ability to post PDF reports to ServiceM8 job diaries.
+- **Measurement Limits:** Per-tier limits on measurements (`measurementsUsed`, `measurementsLimit`) enforced at both user and team levels.
+- **Team Accounts:** Functionality for users to create and manage teams, including inviting members and sharing measurement quotas and data.
+- **Custom PDF Branding:** Admin users can upload logos and set brand colors for customized PDF reports.
+- **Public Measurement:** A pay-per-pull feature for public users to obtain roof measurements via Stripe integration.
+- **Shareable Reports:** Auto-generated unique tokens for public, read-only access to measurement reports.
+- **Address Autocomplete:** Integration with Google Places Autocomplete for accurate address input.
 
-## Google Solar API Integration
-- **File:** `server/solar.ts`
-- **API Key:** Set via `GOOGLE_API_KEY` environment variable (no user input required)
-- **Behavior:**
-  1. Geocodes address to coordinates
-  2. Calls Google Solar API for real roof data
-  3. Falls back to simulated data if API unavailable
-  4. Returns totalSqFt and pitchData (roof pitch per side)
+### System Design Choices
+- **Modular Backend:** Clear separation of routes, database access, and external API integrations (`server/routes.ts`, `server/storage.ts`, `server/solar.ts`, `server/roofingCalc.ts`).
+- **Client-Side PDF Generation:** Utilizes `jspdf` for generating detailed PDF reports directly in the browser.
+- **Robust Error Handling:** Database connection pool error handler to prevent process crashes.
+- **Environment Variable Configuration:** Key API keys and secrets are managed via environment variables for security and flexibility.
 
-## Measurement Limits & Billing
-- Each subscription tier allows a fixed number of measurement pulls (default 10 for individuals, 50 for teams)
-- For team members, limits apply at the team (company) level, not per-user
-- Backend tracks `measurementsUsed` and `measurementsLimit` on both users and teams tables
-- When limit reached:
-  - Frontend shows "Measurement Limit Reached" alert
-  - Form becomes disabled
-  - POST to `/api/measurements` returns 403 with limit message
-- Admin can upgrade users by updating `measurementsLimit` in database
+## External Dependencies
 
 ## Team / Company Accounts
 - Users can create a team (company account) and become its owner
@@ -90,7 +55,7 @@ Skywalk is a web-based roof measurement addon for ServiceM8 that uses the Google
 ## ServiceM8 Addon Setup
 To register RoofM8 as a ServiceM8 addon:
 1. Go to developer.servicem8.com and create a new Store Item
-2. Upload the manifest from your production URL: `https://<your-app>.replit.app/manifest.json`
+2. Upload the manifestation from your production URL: `https://<your-app>.replit.app/manifest.json`
 3. Set the **callbackURL** in manifest to `https://<your-app>.replit.app/api/sm8/event`
 4. Add the App ID as `SERVICEM8_APP_ID` and App Secret as `SERVICEM8_APP_SECRET` in Replit secrets
 5. When users click "Measure Roof" on a Job Card, ServiceM8 POSTs to `/api/sm8/event` and the embed page opens in a modal
@@ -192,3 +157,13 @@ To register RoofM8 as a ServiceM8 addon:
 - Add admin dashboard for user management and tier configuration
 - Email notifications when measurement limit is reached
 - Integration with ServiceM8 job system for automatic address lookup
+
+- **Google Solar API:** Used for automatic roof measurements, geocoding addresses, and retrieving detailed roof geometry data.
+- **PostgreSQL:** Primary database for storing all application data, managed via Drizzle ORM.
+- **Stripe:** Payment gateway for the public pay-per-pull roof measurement feature.
+- **Resend:** Email service for sending PDF report summaries to public purchasers.
+- **ServiceM8 API:** Core integration platform for addon functionality, job data access, and diary entries.
+- **Google Places API:** Used for address autocomplete functionality on both public and dashboard measurement forms.
+- **Vite:** Frontend build tool.
+- **React Query:** For data fetching and state management in the frontend.
+- **jspdf:** Client-side PDF generation library.

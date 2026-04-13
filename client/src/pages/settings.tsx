@@ -11,7 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import {
   ShieldCheck, Users, Loader2, Plus, Trash2, Save, UserPlus, KeyRound, Building2,
-  Mail, Crown, UserCheck,
+  Mail, Crown, UserCheck, Upload, X,
 } from "lucide-react";
 import type { User, CompanySettings, Team, TeamInvitation } from "@shared/schema";
 import { useAuth, type AuthUser } from "@/hooks/use-auth";
@@ -468,12 +468,16 @@ function CompanyTab() {
     abn: string;
     licenseNumber: string;
     contactEmail: string;
+    brandColor: string;
+    logoUrl: string;
   }>({
     companyName: "",
     phone: "",
     abn: "",
     licenseNumber: "",
     contactEmail: "",
+    brandColor: "",
+    logoUrl: "",
   });
 
   const [initialised, setInitialised] = useState(false);
@@ -484,9 +488,25 @@ function CompanyTab() {
       abn: data.abn ?? "",
       licenseNumber: data.licenseNumber ?? "",
       contactEmail: data.contactEmail ?? "",
+      brandColor: data.brandColor ?? "",
+      logoUrl: data.logoUrl ?? "",
     });
     setInitialised(true);
   }
+
+  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 500 * 1024) {
+      toast({ title: "Logo must be under 500 KB", variant: "destructive" });
+      return;
+    }
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setForm((f) => ({ ...f, logoUrl: reader.result as string }));
+    };
+    reader.readAsDataURL(file);
+  };
 
   const saveMutation = useMutation({
     mutationFn: () => apiRequest("PUT", "/api/settings/company", form),
@@ -567,8 +587,81 @@ function CompanyTab() {
           </div>
         </div>
 
+        <div className="col-span-2 space-y-1.5">
+          <Label>Company Logo</Label>
+          <div className="flex items-center gap-4">
+            {form.logoUrl ? (
+              <div className="relative">
+                <img
+                  src={form.logoUrl}
+                  alt="Company logo"
+                  className="h-16 w-16 object-contain rounded border bg-white"
+                  data-testid="img-company-logo"
+                />
+                <button
+                  type="button"
+                  className="absolute -top-2 -right-2 rounded-full bg-destructive text-destructive-foreground w-5 h-5 flex items-center justify-center text-xs"
+                  onClick={() => setForm((f) => ({ ...f, logoUrl: "" }))}
+                  data-testid="button-remove-logo"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            ) : (
+              <label
+                className="flex flex-col items-center justify-center h-16 w-16 rounded border-2 border-dashed border-muted-foreground/30 cursor-pointer hover:border-primary/50 transition-colors"
+                data-testid="label-upload-logo"
+              >
+                <Upload className="w-5 h-5 text-muted-foreground" />
+                <span className="text-[10px] text-muted-foreground mt-0.5">Upload</span>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  onChange={handleLogoUpload}
+                  data-testid="input-logo-file"
+                />
+              </label>
+            )}
+            <p className="text-xs text-muted-foreground">PNG, JPG or WebP. Max 500 KB.<br />Appears in PDF header instead of Skywalk logo.</p>
+          </div>
+        </div>
+
+        <div className="col-span-2 space-y-1.5">
+          <Label htmlFor="brandColor">Brand Color</Label>
+          <div className="flex items-center gap-3">
+            <input
+              type="color"
+              id="brandColor"
+              value={form.brandColor || "#1e40af"}
+              onChange={(e) => setForm((f) => ({ ...f, brandColor: e.target.value }))}
+              className="h-9 w-12 rounded border cursor-pointer"
+              data-testid="input-brand-color"
+            />
+            <Input
+              value={form.brandColor}
+              onChange={(e) => setForm((f) => ({ ...f, brandColor: e.target.value }))}
+              placeholder="#1e40af (default blue)"
+              className="max-w-[180px] font-mono text-sm"
+              data-testid="input-brand-color-hex"
+            />
+            {form.brandColor && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 text-xs"
+                onClick={() => setForm((f) => ({ ...f, brandColor: "" }))}
+                data-testid="button-reset-color"
+              >
+                Reset to default
+              </Button>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground">Used for the PDF header gradient and accent colors.</p>
+        </div>
+
         <div className="rounded-lg bg-muted/40 border border-border/40 px-4 py-3 text-sm text-muted-foreground">
-          <strong className="text-foreground">PDF preview:</strong> The company name appears as the heading, with phone, ABN, licence and email shown in the top-right of every quote PDF.
+          <strong className="text-foreground">PDF preview:</strong> Your logo and brand color appear in the header of every quote PDF. Company name, phone, ABN, licence and email are shown in the top-right.
         </div>
 
         <div className="flex justify-end">

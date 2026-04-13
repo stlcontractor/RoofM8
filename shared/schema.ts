@@ -162,6 +162,8 @@ export const companySettings = pgTable("company_settings", {
   abn: text("abn").notNull().default(""),
   licenseNumber: text("license_number").notNull().default(""),
   contactEmail: text("contact_email").notNull().default(""),
+  logoUrl: text("logo_url").notNull().default(""),
+  brandColor: text("brand_color").notNull().default(""),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
