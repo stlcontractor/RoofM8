@@ -4,10 +4,14 @@ import {
   Satellite, CheckCircle, ArrowRight, ChevronRight,
   Ruler, FileText, Layers, Zap, Shield, Globe,
   Star, Menu, X, Sun, Moon, BarChart3, Map, ClipboardList, Package,
-  Target, Home
+  Target, Home, Play
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import satelliteRoofImg from "@assets/generated_images/satellite_roof_view.png";
+import materialsFlatlay from "@assets/generated_images/materials_flatlay.png";
+import pdfReportImg from "@assets/generated_images/pdf_report_mockup.png";
+import demoVideo from "@assets/generated_videos/skywalk_demo.mp4";
 
 function ThemeToggle() {
   const [dark, setDark] = useState(document.documentElement.classList.contains("dark"));
@@ -112,10 +116,18 @@ function HeroSection() {
           </Button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-6 text-sm text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-center gap-6 text-sm text-muted-foreground mb-12">
           <span className="flex items-center gap-1.5"><CheckCircle className="w-4 h-4 text-green-500" /> No drone required</span>
           <span className="flex items-center gap-1.5"><CheckCircle className="w-4 h-4 text-green-500" /> Results in seconds</span>
           <span className="flex items-center gap-1.5"><CheckCircle className="w-4 h-4 text-green-500" /> PDF report included</span>
+        </div>
+
+        <div className="max-w-3xl mx-auto rounded-2xl overflow-hidden shadow-2xl border border-border/50" data-testid="hero-image">
+          <img
+            src={satelliteRoofImg}
+            alt="Satellite view of a roof with measurement segments highlighted"
+            className="w-full h-auto"
+          />
         </div>
       </div>
     </section>
@@ -195,6 +207,19 @@ function DemoSection() {
           </p>
         </div>
 
+        <div className="max-w-3xl mx-auto rounded-2xl overflow-hidden shadow-2xl border border-border/50 mb-14" data-testid="demo-video">
+          <video
+            className="w-full h-auto"
+            controls
+            playsInline
+            poster={satelliteRoofImg}
+            preload="metadata"
+          >
+            <source src={demoVideo} type="video/mp4" />
+            Your browser does not support the video tag.
+          </video>
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
           {steps.map((s, i) => (
             <div key={i} className="relative text-center group" data-testid={`step-demo-${i}`}>
@@ -217,14 +242,32 @@ function DemoSection() {
   );
 }
 
+function ScreenshotImage({ item }: { item: { image?: string; icon?: any; color?: string; title: string } }) {
+  if (item.image) {
+    return (
+      <div className="h-48 overflow-hidden">
+        <img src={item.image} alt={item.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+      </div>
+    );
+  }
+  const IconComp = item.icon;
+  return (
+    <div className={`h-48 bg-gradient-to-br ${item.color || "from-blue-500 to-cyan-500"} flex items-center justify-center relative overflow-hidden`}>
+      <div className="absolute inset-0 bg-black/10" />
+      {IconComp && <IconComp className="w-16 h-16 text-white/90 relative z-10 group-hover:scale-110 transition-transform duration-300" />}
+      <div className="absolute -bottom-6 -right-6 w-24 h-24 bg-white/10 rounded-full" />
+      <div className="absolute -top-4 -left-4 w-16 h-16 bg-white/10 rounded-full" />
+    </div>
+  );
+}
+
 function ScreenshotsSection() {
   const items = [
     {
-      icon: Map,
+      image: satelliteRoofImg,
       title: "Satellite Roof View",
       desc: "High-resolution satellite imagery with detected roof segments, labeled orientations, and precise boundary outlines.",
       details: ["Segment detection", "Compass orientation", "Boundary mapping"],
-      color: "from-blue-500 to-cyan-500",
     },
     {
       icon: BarChart3,
@@ -234,18 +277,16 @@ function ScreenshotsSection() {
       color: "from-violet-500 to-purple-500",
     },
     {
-      icon: Package,
+      image: materialsFlatlay,
       title: "Materials Estimate",
-      desc: "Detailed roofing materials breakdown — metal sheets, ridge capping, screws, and waste calculations by material type.",
-      details: ["Sheet quantities", "Ridge capping", "Waste factors"],
-      color: "from-orange-500 to-red-500",
+      desc: "Choose from Colorbond steel, concrete tile, terracotta tile, or asphalt shingles — with waste calculations and quantities for each.",
+      details: ["4 material types", "Ridge capping", "Waste factors"],
     },
     {
-      icon: ClipboardList,
+      image: pdfReportImg,
       title: "PDF Report",
       desc: "Professional, branded PDF report with full measurement data — ready to download, email, or share with clients.",
       details: ["Downloadable PDF", "Email delivery", "Shareable link"],
-      color: "from-emerald-500 to-green-500",
     },
   ];
 
@@ -263,12 +304,7 @@ function ScreenshotsSection() {
           {items.map((item, i) => (
             <Card key={i} className="border-border/50 hover:shadow-elevated transition-all duration-300 overflow-hidden group" data-testid={`screenshot-${i}`}>
               <CardContent className="p-0">
-                <div className={`h-40 bg-gradient-to-br ${item.color} flex items-center justify-center relative overflow-hidden`}>
-                  <div className="absolute inset-0 bg-black/10" />
-                  <item.icon className="w-16 h-16 text-white/90 relative z-10 group-hover:scale-110 transition-transform duration-300" />
-                  <div className="absolute -bottom-6 -right-6 w-24 h-24 bg-white/10 rounded-full" />
-                  <div className="absolute -top-4 -left-4 w-16 h-16 bg-white/10 rounded-full" />
-                </div>
+                <ScreenshotImage item={item} />
                 <div className="p-6">
                   <h3 className="font-semibold text-lg text-foreground mb-2">{item.title}</h3>
                   <p className="text-sm text-muted-foreground leading-relaxed mb-4">{item.desc}</p>

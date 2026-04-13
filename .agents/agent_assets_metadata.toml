@@ -24,6 +24,30 @@ uri = "file://attached_assets/generated_images/screenshot_materials.png"
 type = "image"
 title = "generated_image"
 
+[[generated]]
+id = "1gI8vxpwK65Foh_rDH2EY"
+uri = "file://attached_assets/generated_images/satellite_roof_view.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "IEynFD_K6wcWR12Ixw3hR"
+uri = "file://attached_assets/generated_images/dashboard_mockup.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "pZ9OXKTtNpCbt_b34ctIZ"
+uri = "file://attached_assets/generated_images/materials_flatlay.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "h-8AE30IBmOANWCCTFxSp"
+uri = "file://attached_assets/generated_images/pdf_report_mockup.png"
+type = "image"
+title = "generated_image"
+
 [[outputs]]
 id = "kajcp7PBgw4r8vCaeojIw"
 uri = "file://attached_assets/generated_videos/roofm8-demo.mp4"
