@@ -1081,7 +1081,7 @@ export async function registerRoutes(
   });
 
   app.get("/api/public/google-places-key", (_req, res) => {
-    const key = process.env.GOOGLE_PLACES_BROWSER_KEY || "";
+    const key = process.env.GOOGLE_PLACES_BROWSER_KEY || process.env.GOOGLE_API_KEY || "";
     res.json({ key });
   });
 
