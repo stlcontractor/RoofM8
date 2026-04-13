@@ -159,6 +159,13 @@ To register RoofM8 as a ServiceM8 addon:
 - **Preview clears** when user manually edits the address field (coordinates reset to null)
 - **Requires:** `GOOGLE_PLACES_BROWSER_KEY` for Static Maps image URL, `GOOGLE_API_KEY` for server-side geocoding fallback
 
+## Email Follow-up & Resend
+- **Resend report email:** POST `/api/public/resend-report-email` — resends the report email to the original purchaser using the purchase access token
+- **Email shared report:** POST `/api/public/email-shared-report` — sends the report to any email address using the share token
+- **Rate limiting:** In-memory per-token and per-IP rate limiting (3/hour per token, 5/hour per IP)
+- **Email template:** Includes material preset type badge, satellite imagery thumbnail, and responsive layout with MSO compatibility
+- **UI:** "Resend Report Email" button on `/roof/success`, "Email This Report" card with email input on `/report/:shareToken`
+
 ## Future Enhancements
 - Integrate with real ServiceM8 marketplace for subscription verification
 - Add admin dashboard for user management and tier configuration

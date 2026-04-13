@@ -1345,6 +1345,102 @@ export async function registerRoutes(
     }
   });
 
+  const emailRateLimits = new Map<string, { count: number; resetAt: number }>();
+  function checkEmailRateLimit(key: string, maxPerWindow: number = 3, windowMs: number = 60 * 60 * 1000): boolean {
+    const now = Date.now();
+    const entry = emailRateLimits.get(key);
+    if (!entry || now > entry.resetAt) {
+      emailRateLimits.set(key, { count: 1, resetAt: now + windowMs });
+      return true;
+    }
+    if (entry.count >= maxPerWindow) return false;
+    entry.count++;
+    return true;
+  }
+
+  const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  app.post("/api/public/resend-report-email", async (req, res) => {
+    try {
+      const { token } = req.body;
+      if (!token || typeof token !== "string") {
+        return res.status(400).json({ message: "Missing purchase token" });
+      }
+
+      const ip = req.ip || "unknown";
+      if (!checkEmailRateLimit(`resend:${token}`) || !checkEmailRateLimit(`resend-ip:${ip}`, 5)) {
+        return res.status(429).json({ message: "Too many requests. Please try again later." });
+      }
+
+      const purchase = await storage.getRoofPurchaseByAccessToken(token);
+      if (!purchase || !purchase.measurementId) {
+        return res.status(404).json({ message: "Purchase not found" });
+      }
+
+      const measurement = await storage.getMeasurement(purchase.measurementId);
+      if (!measurement || !measurement.shareToken) {
+        return res.status(404).json({ message: "Measurement not found" });
+      }
+
+      const domain = process.env.REPLIT_DOMAINS?.split(",")[0];
+      const emailBase = domain ? `https://${domain}` : `${req.protocol}://${req.get("host")}`;
+      const shareUrl = `${emailBase}/report/${measurement.shareToken}`;
+      const company = await storage.getCompanySettings();
+
+      const { sendReportEmail } = await import("./email");
+      const sent = await sendReportEmail(purchase.email, measurement, shareUrl, company);
+
+      if (!sent) {
+        return res.status(500).json({ message: "Failed to send email" });
+      }
+
+      res.json({ success: true });
+    } catch (err) {
+      console.error("Resend report email error:", err);
+      res.status(500).json({ message: "Failed to resend email" });
+    }
+  });
+
+  app.post("/api/public/email-shared-report", async (req, res) => {
+    try {
+      const { shareToken, email: rawEmail } = req.body;
+      if (!shareToken || typeof shareToken !== "string") {
+        return res.status(400).json({ message: "Missing share token" });
+      }
+      const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
+      if (!email || email.length > 254 || !EMAIL_REGEX.test(email)) {
+        return res.status(400).json({ message: "Invalid email address" });
+      }
+
+      const ip = req.ip || "unknown";
+      if (!checkEmailRateLimit(`share:${shareToken}`) || !checkEmailRateLimit(`share-ip:${ip}`, 5)) {
+        return res.status(429).json({ message: "Too many requests. Please try again later." });
+      }
+
+      const measurement = await storage.getMeasurementByShareToken(shareToken);
+      if (!measurement) {
+        return res.status(404).json({ message: "Report not found" });
+      }
+
+      const domain = process.env.REPLIT_DOMAINS?.split(",")[0];
+      const emailBase = domain ? `https://${domain}` : `${req.protocol}://${req.get("host")}`;
+      const shareUrl = `${emailBase}/report/${measurement.shareToken}`;
+      const company = await storage.getCompanySettings();
+
+      const { sendReportEmail } = await import("./email");
+      const sent = await sendReportEmail(email, measurement, shareUrl, company);
+
+      if (!sent) {
+        return res.status(500).json({ message: "Failed to send email" });
+      }
+
+      res.json({ success: true });
+    } catch (err) {
+      console.error("Email shared report error:", err);
+      res.status(500).json({ message: "Failed to send email" });
+    }
+  });
+
   // Public: Get Stripe publishable key for frontend
   app.get("/api/public/stripe-key", async (_req, res) => {
     try {

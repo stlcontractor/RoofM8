@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { Satellite, Download, ArrowLeft, CheckCircle, Loader2, MapPin, Ruler, Layers, Calendar, Share2, Check, Minus } from "lucide-react";
+import { Satellite, Download, ArrowLeft, CheckCircle, Loader2, MapPin, Ruler, Layers, Calendar, Share2, Check, Minus, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
@@ -52,6 +52,8 @@ export default function RoofSuccess() {
   const [error, setError] = useState("");
   const [pdfLoading, setPdfLoading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [resendLoading, setResendLoading] = useState(false);
+  const [resendSent, setResendSent] = useState(false);
   const { toast } = useToast();
   const [selectedPreset, setSelectedPreset] = useState<MaterialPresetName>("asphalt_shingle");
 
@@ -123,6 +125,29 @@ export default function RoofSuccess() {
       console.error("PDF generation failed:", err);
     } finally {
       setPdfLoading(false);
+    }
+  }
+
+  async function handleResendEmail() {
+    if (!token || resendLoading) return;
+    setResendLoading(true);
+    try {
+      const res = await fetch("/api/public/resend-report-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({ message: "Failed to resend email" }));
+        throw new Error(data.message);
+      }
+      setResendSent(true);
+      toast({ title: "Email Sent", description: `Report email resent to ${result?.purchase.email}` });
+      setTimeout(() => setResendSent(false), 5000);
+    } catch (err: any) {
+      toast({ title: "Failed", description: err.message || "Could not resend email", variant: "destructive" });
+    } finally {
+      setResendLoading(false);
     }
   }
 
@@ -409,6 +434,22 @@ export default function RoofSuccess() {
                 {copied ? "Link Copied!" : "Share Report"}
               </Button>
             )}
+
+            <Button
+              variant="outline"
+              onClick={handleResendEmail}
+              disabled={resendLoading || resendSent}
+              className="w-full h-10 gap-2"
+              data-testid="button-resend-email"
+            >
+              {resendLoading ? (
+                <><Loader2 className="w-4 h-4 animate-spin" /> Sending...</>
+              ) : resendSent ? (
+                <><Check className="w-4 h-4" /> Email Sent!</>
+              ) : (
+                <><Mail className="w-4 h-4" /> Resend Report Email</>
+              )}
+            </Button>
 
             <div className="text-center">
               <a href="/roof" className="text-sm text-blue-600 hover:underline inline-flex items-center gap-1" data-testid="link-new-measurement">

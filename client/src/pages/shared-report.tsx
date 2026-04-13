@@ -1,14 +1,16 @@
 import { useState, useEffect, useMemo } from "react";
-import { Satellite, Download, Loader2, MapPin, Ruler, Layers, Calendar, Minus, ArrowRight } from "lucide-react";
+import { Satellite, Download, Loader2, MapPin, Ruler, Layers, Calendar, Minus, ArrowRight, Mail, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { generatePDF } from "@/lib/pdf-generator";
 import { MaterialComparisonTable, CostEstimator } from "@/components/material-comparison";
 import { AlertTriangle } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
 import type { Measurement, RoofingBreakdown, RoofGeometry, MaterialPresetName } from "@shared/schema";
 import { materialPresetsData, materialPresetNames } from "@shared/schema";
 
@@ -78,6 +80,10 @@ export default function SharedReport() {
   const [error, setError] = useState("");
   const [pdfLoading, setPdfLoading] = useState(false);
   const [selectedPreset, setSelectedPreset] = useState<MaterialPresetName>("asphalt_shingle");
+  const [emailInput, setEmailInput] = useState("");
+  const [emailSending, setEmailSending] = useState(false);
+  const [emailSent, setEmailSent] = useState(false);
+  const { toast } = useToast();
 
   const pathParts = window.location.pathname.split("/");
   const token = pathParts[pathParts.length - 1];
@@ -120,6 +126,29 @@ export default function SharedReport() {
       console.error("PDF generation failed:", err);
     } finally {
       setPdfLoading(false);
+    }
+  }
+
+  async function handleEmailReport() {
+    if (!emailInput || !token || emailSending) return;
+    setEmailSending(true);
+    try {
+      const res = await fetch("/api/public/email-shared-report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ shareToken: token, email: emailInput }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({ message: "Failed to send email" }));
+        throw new Error(data.message);
+      }
+      setEmailSent(true);
+      toast({ title: "Email Sent", description: `Report sent to ${emailInput}` });
+      setTimeout(() => setEmailSent(false), 5000);
+    } catch (err: any) {
+      toast({ title: "Failed", description: err.message || "Could not send email", variant: "destructive" });
+    } finally {
+      setEmailSending(false);
     }
   }
 
@@ -347,6 +376,40 @@ export default function SharedReport() {
             )}
           </Button>
         </div>
+
+        <Card className="mt-6 mb-6 border-border/50">
+          <CardContent className="pt-4">
+            <div className="flex items-center gap-2 mb-3">
+              <Mail className="w-4 h-4 text-blue-600" />
+              <span className="text-sm font-medium text-foreground">Email This Report</span>
+            </div>
+            <div className="flex gap-2">
+              <Input
+                type="email"
+                placeholder="Enter email address"
+                value={emailInput}
+                onChange={(e) => setEmailInput(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleEmailReport()}
+                className="flex-1"
+                data-testid="input-email-report"
+              />
+              <Button
+                onClick={handleEmailReport}
+                disabled={emailSending || emailSent || !emailInput}
+                className="gap-2 shrink-0"
+                data-testid="button-email-report"
+              >
+                {emailSending ? (
+                  <><Loader2 className="w-4 h-4 animate-spin" /> Sending</>
+                ) : emailSent ? (
+                  <><Check className="w-4 h-4" /> Sent!</>
+                ) : (
+                  <><Mail className="w-4 h-4" /> Send</>
+                )}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
 
         <div className="mt-10 rounded-xl bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-blue-950/40 dark:to-indigo-950/40 border border-blue-200/60 dark:border-blue-800/40 p-6 text-center">
           <div className="flex items-center justify-center gap-2 mb-3">
