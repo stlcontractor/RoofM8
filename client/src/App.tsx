@@ -52,7 +52,11 @@ function Router() {
   const [location] = useLocation();
   const { user, isLoading } = useAuth();
 
-  if (location === "/" && (!user || isLoading)) {
+  if (location === "/" && isLoading) {
+    return <Loading />;
+  }
+
+  if (location === "/" && !user) {
     return <Website />;
   }
 

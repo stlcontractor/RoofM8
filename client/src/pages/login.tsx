@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { api } from "@shared/routes";
+import { queryClient } from "@/lib/queryClient";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -36,6 +37,7 @@ export default function LoginPage() {
         return;
       }
 
+      await queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
       navigate("/");
     } catch (err) {
       setError("Login failed. Please try again.");
