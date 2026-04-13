@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { Ruler, MapPin, TrendingUp } from "lucide-react";
+import { Ruler, MapPin, TrendingUp, Layers } from "lucide-react";
 import { Layout } from "@/components/layout";
 import { MeasurementForm } from "@/components/measurement-form";
 import { MeasurementList } from "@/components/measurement-list";
 import { MeasurementDetail } from "@/components/measurement-detail";
+import { BatchMeasureModal } from "@/components/batch-measure-modal";
+import { Button } from "@/components/ui/button";
 import { useMeasurements } from "@/hooks/use-measurements";
 import { useAuth } from "@/hooks/use-auth";
 
@@ -53,6 +55,7 @@ function StatsBar() {
 
 export default function Dashboard() {
   const [selectedMeasurementId, setSelectedMeasurementId] = useState<number | null>(null);
+  const [batchModalOpen, setBatchModalOpen] = useState(false);
 
   const handleMeasurementCreated = (id: number) => {
     setSelectedMeasurementId(id);
@@ -64,8 +67,17 @@ export default function Dashboard() {
         <StatsBar />
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 xl:gap-8 flex-1 overflow-hidden">
           <div className="lg:col-span-4 xl:col-span-3 flex flex-col gap-6 h-full overflow-hidden">
-            <div className="shrink-0">
+            <div className="shrink-0 space-y-3">
               <MeasurementForm onSuccess={handleMeasurementCreated} />
+              <Button
+                variant="outline"
+                className="w-full gap-2 text-sm"
+                onClick={() => setBatchModalOpen(true)}
+                data-testid="button-batch-measure"
+              >
+                <Layers className="w-4 h-4" />
+                Batch Measure
+              </Button>
             </div>
             <div className="flex-1 min-h-[300px] overflow-hidden">
               <MeasurementList
@@ -80,6 +92,7 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+      <BatchMeasureModal open={batchModalOpen} onOpenChange={setBatchModalOpen} />
     </Layout>
   );
 }
