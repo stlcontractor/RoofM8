@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { Hexagon, LayoutDashboard, Settings, User, AlertCircle, LogOut, Moon, Sun, Menu, X } from "lucide-react";
+import { Hexagon, LayoutDashboard, Settings, User, AlertCircle, LogOut, Moon, Sun, Menu, X, Ruler, FileText, UserCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -32,6 +32,9 @@ export function Layout({ children }: { children: ReactNode }) {
 
   const navItems = [
     { href: "/", icon: LayoutDashboard, label: "Dashboard" },
+    { href: "/measurements", icon: Ruler, label: "Measurements" },
+    { href: "/reports", icon: FileText, label: "Reports" },
+    { href: "/account", icon: UserCircle, label: "Account" },
     { href: "/settings", icon: Settings, label: "Settings" },
   ];
 

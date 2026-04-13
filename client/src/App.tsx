@@ -6,6 +6,9 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import Dashboard from "@/pages/dashboard";
+import MeasurementsPage from "@/pages/measurements";
+import ReportsPage from "@/pages/reports";
+import AccountPage from "@/pages/account";
 import Settings from "@/pages/settings";
 import LoginPage from "@/pages/login";
 import EmbedPage from "@/pages/embed";
@@ -100,6 +103,9 @@ function Router() {
     <Switch>
       <Route path="/" component={Dashboard} />
       <Route path="/dashboard" component={Dashboard} />
+      <Route path="/measurements" component={MeasurementsPage} />
+      <Route path="/reports" component={ReportsPage} />
+      <Route path="/account" component={AccountPage} />
       <Route path="/settings" component={Settings} />
       <Route path="/embed" component={EmbedPage} />
       <Route component={NotFound} />
