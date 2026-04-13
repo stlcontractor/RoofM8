@@ -10,6 +10,7 @@ import Settings from "@/pages/settings";
 import LoginPage from "@/pages/login";
 import EmbedPage from "@/pages/embed";
 import PrivacyPolicy from "@/pages/privacy";
+import TermsOfService from "@/pages/terms";
 import Website from "@/pages/website";
 import { useAuth } from "@/hooks/use-auth";
 
@@ -61,6 +62,10 @@ function Router() {
 
   if (location === "/privacy") {
     return <PrivacyPolicy />;
+  }
+
+  if (location === "/terms") {
+    return <TermsOfService />;
   }
 
   if (location === "/roof") {

@@ -637,7 +637,7 @@ export async function registerRoutes(
       version: "1.0",
       iconURL: `${base}/favicon.png`,
       supportURL: base,
-      supportEmail: "support@skywalk.com",
+      supportEmail: "stlcontractorconnect@icloud.com",
       callbackURL: `${base}/api/sm8/event`,
       oauth: {
         scope: "read_jobs read_job_notes create_job_notes read_attachments create_attachments manage_quotes",

@@ -382,6 +382,8 @@ export default function RoofPublic() {
             <div className="flex items-center justify-center gap-4 text-xs text-muted-foreground">
               <a href="/privacy" className="hover:text-foreground transition-colors">Privacy Policy</a>
               <span>·</span>
+              <a href="/terms" className="hover:text-foreground transition-colors">Terms of Service</a>
+              <span>·</span>
               <a href="/login" className="hover:text-foreground transition-colors">Pro Login</a>
             </div>
           </div>

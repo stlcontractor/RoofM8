@@ -568,6 +568,7 @@ function Footer() {
             <h4 className="font-semibold text-foreground text-sm mb-3">Legal</h4>
             <ul className="space-y-2">
               <li><a href="/privacy" className="text-sm text-muted-foreground hover:text-foreground transition-colors" data-testid="link-footer-privacy">Privacy Policy</a></li>
+              <li><a href="/terms" className="text-sm text-muted-foreground hover:text-foreground transition-colors" data-testid="link-footer-terms">Terms of Service</a></li>
             </ul>
           </div>
         </div>

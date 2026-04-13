@@ -465,6 +465,8 @@ export default function RoofSuccess() {
             </p>
             <div className="flex items-center justify-center gap-4 text-xs text-muted-foreground">
               <a href="/privacy" className="hover:text-foreground transition-colors">Privacy Policy</a>
+              <span>·</span>
+              <a href="/terms" className="hover:text-foreground transition-colors">Terms of Service</a>
             </div>
           </div>
         </main>
