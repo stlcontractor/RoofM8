@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { Satellite, Download, Loader2, MapPin, Ruler, Layers, Calendar, Minus, ArrowRight, Mail, Check } from "lucide-react";
+import { Satellite, Download, Loader2, MapPin, Ruler, Layers, Calendar, Minus, ArrowRight, Mail, Check, Maximize2, Minimize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
@@ -71,6 +71,58 @@ function LinearMeasurementsCard({ geometry }: { geometry: RoofGeometry | null })
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+function SharedSatelliteMap({ address }: { address: string }) {
+  const [apiKey, setApiKey] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/public/google-places-key")
+      .then((r) => r.json())
+      .then((data: { key: string }) => {
+        if (data.key) setApiKey(data.key);
+      })
+      .catch(() => {});
+  }, []);
+
+  if (!apiKey || error) return null;
+
+  const encodedAddress = encodeURIComponent(address);
+  const embedUrl = `https://www.google.com/maps/embed/v1/place?key=${apiKey}&q=${encodedAddress}&maptype=satellite&zoom=19`;
+
+  return (
+    <div className="mb-6" data-testid="satellite-map-shared">
+      <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center gap-1.5">
+          <MapPin className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+          <span className="text-sm font-medium text-foreground">Interactive Satellite View</span>
+        </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7"
+          onClick={() => setExpanded(!expanded)}
+          data-testid="button-toggle-shared-map"
+        >
+          {expanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+        </Button>
+      </div>
+      <div className={`rounded-xl overflow-hidden border border-border/50 ${expanded ? "h-[400px]" : "h-56"} transition-all duration-300`}>
+        <iframe
+          src={embedUrl}
+          className="w-full h-full border-0"
+          allowFullScreen
+          loading="lazy"
+          referrerPolicy="no-referrer-when-downgrade"
+          title={`Satellite view of ${address}`}
+          onError={() => setError(true)}
+          data-testid="iframe-satellite-map-shared"
+        />
+      </div>
+    </div>
   );
 }
 
@@ -246,6 +298,8 @@ export default function SharedReport() {
             />
           </div>
         )}
+
+        <SharedSatelliteMap address={measurement.address} />
 
         <Card className="mb-6 border-border/50">
           <CardContent className="pt-4">

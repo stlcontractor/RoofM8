@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Ruler, Maximize, FileImage, Briefcase, MapPin, Calendar, Satellite, Share2, Check, Minus } from "lucide-react";
+import { Ruler, Maximize, FileImage, Briefcase, MapPin, Calendar, Satellite, Share2, Check, Minus, Download, Loader2 } from "lucide-react";
 import { format, isValid } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -8,13 +8,34 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useMeasurement } from "@/hooks/use-measurements";
 import { MaterialsBreakdown } from "./materials-breakdown";
+import { SatelliteMap } from "./satellite-map";
+import { generatePDF } from "@/lib/pdf-generator";
 import { useToast } from "@/hooks/use-toast";
-import type { RoofGeometry } from "@shared/schema";
+import type { RoofGeometry, RoofingBreakdown } from "@shared/schema";
 
 export function MeasurementDetail({ id }: { id: number | null }) {
   const { data: measurement, isLoading } = useMeasurement(id);
   const [copied, setCopied] = useState(false);
+  const [pdfLoading, setPdfLoading] = useState(false);
   const { toast } = useToast();
+
+  async function handleDownloadPDF() {
+    if (!measurement) return;
+    const breakdown = measurement.roofingBreakdown as RoofingBreakdown | undefined;
+    if (!breakdown) {
+      toast({ title: "No materials data", description: "Cannot generate PDF without materials breakdown.", variant: "destructive" });
+      return;
+    }
+    setPdfLoading(true);
+    try {
+      await generatePDF(measurement, breakdown);
+      toast({ title: "PDF Downloaded", description: "Your roof measurement report has been saved." });
+    } catch (err) {
+      toast({ title: "PDF Failed", description: "Could not generate PDF. Please try again.", variant: "destructive" });
+    } finally {
+      setPdfLoading(false);
+    }
+  }
 
   function handleShareReport() {
     if (!measurement?.shareToken) return;
@@ -90,18 +111,31 @@ export function MeasurementDetail({ id }: { id: number | null }) {
             {measurement.address}
           </h2>
         </div>
-        {measurement.shareToken && (
+        <div className="flex items-center gap-2 shrink-0">
           <Button
             variant="outline"
             size="sm"
-            onClick={handleShareReport}
-            className="gap-1.5 shrink-0"
-            data-testid="button-share-report"
+            onClick={handleDownloadPDF}
+            disabled={pdfLoading}
+            className="gap-1.5"
+            data-testid="button-download-pdf"
           >
-            {copied ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
-            {copied ? "Copied!" : "Share Report"}
+            {pdfLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+            {pdfLoading ? "Generating..." : "PDF"}
           </Button>
-        )}
+          {measurement.shareToken && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleShareReport}
+              className="gap-1.5"
+              data-testid="button-share-report"
+            >
+              {copied ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
+              {copied ? "Copied!" : "Share"}
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
@@ -159,6 +193,8 @@ export function MeasurementDetail({ id }: { id: number | null }) {
           </CardContent>
         </Card>
       </div>
+
+      <SatelliteMap address={measurement.address} />
 
       <Card className="shadow-soft border-border/50">
         <CardHeader>
