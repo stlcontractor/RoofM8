@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { Satellite, Download, ArrowLeft, CheckCircle, Loader2, MapPin, Ruler, Layers, Calendar, Share2, Check, Minus, Mail } from "lucide-react";
+import { Satellite, Download, ArrowLeft, CheckCircle, Loader2, MapPin, Ruler, Layers, Calendar, Share2, Check, Minus, Gift, Copy, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
@@ -20,6 +20,7 @@ interface PurchaseResult {
     stripePaymentStatus: string;
   };
   measurement?: Measurement;
+  referralCode?: string;
 }
 
 function computePresetBreakdown(
@@ -54,6 +55,7 @@ export default function RoofSuccess() {
   const [copied, setCopied] = useState(false);
   const [resendLoading, setResendLoading] = useState(false);
   const [resendSent, setResendSent] = useState(false);
+  const [referralCopied, setReferralCopied] = useState(false);
   const { toast } = useToast();
   const [selectedPreset, setSelectedPreset] = useState<MaterialPresetName>("asphalt_shingle");
 
@@ -255,6 +257,41 @@ export default function RoofSuccess() {
               <p className="text-xs text-green-600 dark:text-green-400">Your roof measurement is ready</p>
             </div>
           </div>
+
+          {result?.referralCode && (
+            <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4 mb-6" data-testid="card-referral-code">
+              <div className="flex items-start gap-3">
+                <Gift className="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                <div className="flex-1">
+                  <p className="text-sm font-medium text-blue-800 dark:text-blue-200 mb-1">Share & Save</p>
+                  <p className="text-xs text-blue-600 dark:text-blue-400 mb-3">
+                    Share your referral code with friends — they get $10 off their report, and you earn a $10 credit toward your next one.
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <code className="bg-white dark:bg-slate-700 border border-blue-200 dark:border-blue-700 rounded-md px-3 py-1.5 text-sm font-mono font-bold text-blue-800 dark:text-blue-200" data-testid="text-referral-code">
+                      {result.referralCode}
+                    </code>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-8 gap-1.5 text-xs"
+                      data-testid="button-copy-referral"
+                      onClick={() => {
+                        navigator.clipboard.writeText(result.referralCode!).then(() => {
+                          setReferralCopied(true);
+                          toast({ title: "Copied!", description: "Referral code copied to clipboard." });
+                          setTimeout(() => setReferralCopied(false), 2000);
+                        });
+                      }}
+                    >
+                      {referralCopied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                      {referralCopied ? "Copied" : "Copy"}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="mb-6">
             <h1 className="text-xl font-bold text-foreground mb-1" data-testid="text-address">{measurement.address}</h1>

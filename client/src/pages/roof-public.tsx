@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Satellite, MapPin, FileText, CreditCard, ArrowRight, Shield, CheckCircle, ChevronDown, ChevronUp, Zap, Package } from "lucide-react";
+import { Satellite, MapPin, FileText, CreditCard, ArrowRight, Shield, CheckCircle, ChevronDown, ChevronUp, Zap, Package, Tag, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -20,7 +20,13 @@ export default function RoofPublic() {
   const [showIncludes, setShowIncludes] = useState(false);
   const [coordinates, setCoordinates] = useState<{ lat: number; lng: number } | null>(null);
   const [browserKey, setBrowserKey] = useState("");
+  const [showReferral, setShowReferral] = useState(false);
+  const [referralCode, setReferralCode] = useState("");
+  const [referralValid, setReferralValid] = useState<boolean | null>(null);
+  const [referralChecking, setReferralChecking] = useState(false);
+  const [discountedPrice, setDiscountedPrice] = useState<number | null>(null);
   const geocodeTimer = useRef<ReturnType<typeof setTimeout>>();
+  const referralTimer = useRef<ReturnType<typeof setTimeout>>();
   const [selectedPackage, setSelectedPackage] = useState("1");
   const [credits, setCredits] = useState<number | null>(null);
   const [checkingCredits, setCheckingCredits] = useState(false);
@@ -77,6 +83,29 @@ export default function RoofPublic() {
     }
   }
 
+  const validateReferralCode = useCallback((code: string) => {
+    clearTimeout(referralTimer.current);
+    if (!code.trim()) {
+      setReferralValid(null);
+      setDiscountedPrice(null);
+      return;
+    }
+    setReferralChecking(true);
+    referralTimer.current = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/public/referral/validate?code=${encodeURIComponent(code.trim())}`);
+        const data = await res.json();
+        setReferralValid(data.valid);
+        setDiscountedPrice(data.valid ? data.newPrice / 100 : null);
+      } catch {
+        setReferralValid(false);
+        setDiscountedPrice(null);
+      } finally {
+        setReferralChecking(false);
+      }
+    }, 400);
+  }, []);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!email || !address) {
@@ -105,7 +134,12 @@ export default function RoofPublic() {
         const res = await fetch("/api/public/checkout", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, address, packageSize: selectedPackage }),
+          body: JSON.stringify({
+            email,
+            address,
+            packageSize: selectedPackage,
+            ...(referralValid && referralCode ? { referralCode: referralCode.trim() } : {}),
+          }),
         });
         const data = await res.json();
 
@@ -126,6 +160,12 @@ export default function RoofPublic() {
 
   const selectedPkg = PACKAGES.find(p => p.size === selectedPackage) || PACKAGES[0];
   const usingCredits = credits !== null && credits > 0;
+
+  const displayPrice = usingCredits
+    ? "Free"
+    : (discountedPrice && selectedPackage === "1")
+      ? null
+      : `$${selectedPkg.price}`;
 
   return (
     <>
@@ -272,9 +312,18 @@ export default function RoofPublic() {
                         {usingCredits ? "Using credit" : "One-time payment"}
                       </p>
                     </div>
-                    <span className="text-2xl font-bold text-foreground" data-testid="text-price">
-                      {usingCredits ? "Free" : `$${selectedPkg.price}`}
-                    </span>
+                    <div className="text-right">
+                      {usingCredits ? (
+                        <span className="text-2xl font-bold text-foreground" data-testid="text-price">Free</span>
+                      ) : (discountedPrice && selectedPackage === "1") ? (
+                        <>
+                          <span className="text-sm line-through text-muted-foreground mr-2">${selectedPkg.price}</span>
+                          <span className="text-2xl font-bold text-green-600 dark:text-green-400" data-testid="text-discounted-price">${discountedPrice}</span>
+                        </>
+                      ) : (
+                        <span className="text-2xl font-bold text-foreground" data-testid="text-price">${selectedPkg.price}</span>
+                      )}
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -305,6 +354,57 @@ export default function RoofPublic() {
                     </div>
                   )}
                 </div>
+
+                {!usingCredits && selectedPackage === "1" && (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setShowReferral(!showReferral)}
+                      className="flex items-center gap-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors"
+                      data-testid="button-toggle-referral"
+                    >
+                      <Tag className="w-3 h-3" />
+                      Have a referral code?
+                      {showReferral ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                    </button>
+                    {showReferral && (
+                      <div className="mt-2 flex gap-2 items-center">
+                        <div className="relative flex-1">
+                          <Input
+                            placeholder="e.g. GREG-1234"
+                            value={referralCode}
+                            onChange={(e) => {
+                              const val = e.target.value.toUpperCase();
+                              setReferralCode(val);
+                              validateReferralCode(val);
+                            }}
+                            data-testid="input-referral-code"
+                            className="h-10 text-sm pr-8 uppercase"
+                          />
+                          {referralValid !== null && !referralChecking && (
+                            <span className="absolute right-2.5 top-1/2 -translate-y-1/2">
+                              {referralValid ? (
+                                <Check className="w-4 h-4 text-green-500" data-testid="icon-referral-valid" />
+                              ) : (
+                                <X className="w-4 h-4 text-red-500" data-testid="icon-referral-invalid" />
+                              )}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    {referralValid && (
+                      <p className="text-xs text-green-600 dark:text-green-400 mt-1" data-testid="text-referral-discount">
+                        $10 discount applied!
+                      </p>
+                    )}
+                    {referralValid === false && referralCode.trim() && (
+                      <p className="text-xs text-red-500 mt-1" data-testid="text-referral-error">
+                        Invalid referral code
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 <Button
                   type="submit"

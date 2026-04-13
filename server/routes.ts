@@ -1116,6 +1116,24 @@ export async function registerRoutes(
     }
   });
 
+  // ── Referral code validation ────────────────────────────────────────────────
+  app.get("/api/public/referral/validate", async (req, res) => {
+    try {
+      const code = (req.query.code as string || "").trim().toUpperCase();
+      if (!code) {
+        return res.status(400).json({ valid: false, message: "No code provided" });
+      }
+      const referral = await storage.getReferralCodeByCode(code);
+      if (!referral) {
+        return res.json({ valid: false, message: "Invalid referral code" });
+      }
+      return res.json({ valid: true, discount: 1000, newPrice: 4000 });
+    } catch (err) {
+      console.error("Referral validation error:", err);
+      res.status(500).json({ valid: false, message: "Validation failed" });
+    }
+  });
+
   // ── Public Roof Measurement Purchase Flow ──────────────────────────────────
   // Step 1: Create checkout session — user provides email + address, gets redirected to Stripe
   const PRICING_PACKAGES: Record<string, { quantity: number; priceInCents: number; label: string }> = {
@@ -1140,6 +1158,7 @@ export async function registerRoutes(
     const redeemSchema = z.object({
       email: z.string().email(),
       address: z.string().min(5),
+      referralCode: z.string().optional(),
     });
 
     try {
@@ -1207,21 +1226,40 @@ export async function registerRoutes(
       email: z.string().email(),
       address: z.string().min(5),
       packageSize: z.enum(["1", "3", "5"]).default("1"),
+      referralCode: z.string().optional(),
     });
 
     try {
-      const { email, address, packageSize } = checkoutSchema.parse(req.body);
+      const { email, address, packageSize, referralCode } = checkoutSchema.parse(req.body);
       const pkg = PRICING_PACKAGES[packageSize];
       const { getUncachableStripeClient } = await import("./stripeClient");
       const stripe = await getUncachableStripeClient();
+
+      let unitAmount = 5000;
+      let validatedReferralCode: string | null = null;
+
+      if (referralCode) {
+        const code = referralCode.trim().toUpperCase();
+        const referral = await storage.getReferralCodeByCode(code);
+        if (referral) {
+          if (referral.ownerEmail.toLowerCase() === email.toLowerCase()) {
+            return res.status(400).json({ message: "You cannot use your own referral code" });
+          }
+          unitAmount = 4000;
+          validatedReferralCode = code;
+        }
+      }
 
       const accessToken = crypto.randomBytes(24).toString("hex");
       const domain = process.env.REPLIT_DOMAINS?.split(",")[0];
       const base = domain ? `https://${domain}` : `${req.protocol}://${req.get("host")}`;
 
-      const description = packageSize === "1"
+      const baseDescription = packageSize === "1"
         ? `Satellite roof measurement for: ${address}`
         : `${pkg.quantity}-pack roof measurement reports (first report: ${address})`;
+      const description = validatedReferralCode
+        ? `${baseDescription} (Referral discount applied)`
+        : baseDescription;
 
       const session = await stripe.checkout.sessions.create({
         payment_method_types: ["card"],
@@ -1230,7 +1268,7 @@ export async function registerRoutes(
           {
             price_data: {
               currency: "usd",
-              unit_amount: pkg.priceInCents,
+              unit_amount: validatedReferralCode && packageSize === "1" ? unitAmount : pkg.priceInCents,
               product_data: {
                 name: pkg.label,
                 description,
@@ -1247,6 +1285,7 @@ export async function registerRoutes(
           accessToken,
           packageSize,
           packageQuantity: String(pkg.quantity),
+          ...(validatedReferralCode ? { referralCode: validatedReferralCode } : {}),
         },
       });
 
@@ -1256,6 +1295,7 @@ export async function registerRoutes(
         stripeSessionId: session.id,
         stripePaymentStatus: "pending",
         accessToken,
+        referralCode: validatedReferralCode,
       });
 
       res.json({ url: session.url });
@@ -1280,7 +1320,8 @@ export async function registerRoutes(
 
       if (purchase.stripePaymentStatus === "paid" && purchase.measurementId) {
         const measurement = await storage.getMeasurement(purchase.measurementId);
-        return res.json({ status: "complete", purchase: safePurchase, measurement });
+        const existingReferral = await storage.getReferralCodeByEmail(purchase.email.toLowerCase());
+        return res.json({ status: "complete", purchase: safePurchase, measurement, referralCode: existingReferral?.code });
       }
 
       const { getUncachableStripeClient } = await import("./stripeClient");
@@ -1301,6 +1342,31 @@ export async function registerRoutes(
             packageType: `${packageQuantity}-pack`,
             stripeSessionId: session.id,
           });
+        }
+
+        if (purchase.referralCode) {
+          await storage.incrementReferralUses(purchase.referralCode, 1000);
+        }
+
+        let existingReferral = await storage.getReferralCodeByEmail(purchase.email.toLowerCase());
+        if (!existingReferral) {
+          const namePart = purchase.email.split("@")[0].replace(/[^a-zA-Z]/g, "").toUpperCase().slice(0, 4) || "USER";
+          for (let attempt = 0; attempt < 5; attempt++) {
+            const numPart = Math.floor(1000 + Math.random() * 9000);
+            const code = `${namePart}-${numPart}`;
+            try {
+              existingReferral = await storage.createReferralCode({
+                code,
+                ownerEmail: purchase.email.toLowerCase(),
+              });
+              break;
+            } catch (err: any) {
+              if (attempt === 4 || !err?.message?.includes("unique")) {
+                console.error("Failed to generate referral code:", err);
+                break;
+              }
+            }
+          }
         }
 
         if (!purchase.measurementId) {
@@ -1327,11 +1393,21 @@ export async function registerRoutes(
             });
           }
 
-          return res.json({ status: "complete", purchase: { ...safePurchase, stripePaymentStatus: "paid" }, measurement });
+          return res.json({
+            status: "complete",
+            purchase: { ...safePurchase, stripePaymentStatus: "paid" },
+            measurement,
+            referralCode: existingReferral?.code,
+          });
         }
 
         const measurement = purchase.measurementId ? await storage.getMeasurement(purchase.measurementId) : null;
-        return res.json({ status: "complete", purchase: { ...safePurchase, stripePaymentStatus: "paid" }, measurement });
+        return res.json({
+          status: "complete",
+          purchase: { ...safePurchase, stripePaymentStatus: "paid" },
+          measurement,
+          referralCode: existingReferral?.code,
+        });
       }
 
       if (session.payment_status !== "paid") {

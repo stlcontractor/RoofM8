@@ -5,6 +5,7 @@ import {
   companySettings,
   roofPurchases,
   reportCredits,
+  referralCodes,
   teams,
   teamInvitations,
   type Measurement,
@@ -13,10 +14,11 @@ import {
   type CompanySettings,
   type RoofPurchase,
   type ReportCredit,
+  type ReferralCode,
   type Team,
   type TeamInvitation,
 } from "@shared/schema";
-import { eq, and, inArray } from "drizzle-orm";
+import { eq, and, inArray, sql } from "drizzle-orm";
 import crypto from "crypto";
 
 export interface IStorage {
@@ -63,6 +65,11 @@ export interface IStorage {
   getAvailableCredits(email: string): Promise<number>;
   useCredit(email: string): Promise<ReportCredit | undefined>;
   restoreCredit(creditId: number): Promise<ReportCredit | undefined>;
+
+  createReferralCode(data: typeof referralCodes.$inferInsert): Promise<ReferralCode>;
+  getReferralCodeByCode(code: string): Promise<ReferralCode | undefined>;
+  getReferralCodeByEmail(email: string): Promise<ReferralCode | undefined>;
+  incrementReferralUses(code: string, creditAmount: number): Promise<ReferralCode | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -291,6 +298,30 @@ export class DatabaseStorage implements IStorage {
       .where(eq(reportCredits.id, creditId))
       .returning();
     return updated;
+  }
+
+  async createReferralCode(data: typeof referralCodes.$inferInsert): Promise<ReferralCode> {
+    const [rc] = await db.insert(referralCodes).values(data).returning();
+    return rc;
+  }
+
+  async getReferralCodeByCode(code: string): Promise<ReferralCode | undefined> {
+    const [rc] = await db.select().from(referralCodes).where(eq(referralCodes.code, code.toUpperCase()));
+    return rc;
+  }
+
+  async getReferralCodeByEmail(email: string): Promise<ReferralCode | undefined> {
+    const [rc] = await db.select().from(referralCodes).where(eq(referralCodes.ownerEmail, email.toLowerCase()));
+    return rc;
+  }
+
+  async incrementReferralUses(code: string, creditAmount: number): Promise<ReferralCode | undefined> {
+    const [rc] = await db.execute(
+      sql`UPDATE referral_codes SET uses_count = uses_count + 1, credit_balance = credit_balance + ${creditAmount} WHERE code = ${code.toUpperCase()} RETURNING *`
+    ) as any;
+    if (!rc) return undefined;
+    const rows = Array.isArray(rc) ? rc : (rc as any).rows ?? [rc];
+    return rows[0] as ReferralCode | undefined;
   }
 }
 

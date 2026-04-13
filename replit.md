@@ -31,6 +31,7 @@ The backend is built with Express.js and TypeScript, using PostgreSQL with Drizz
 - **Address Autocomplete:** Integration with Google Places Autocomplete for accurate address input, including map previews.
 - **Email Functionality:** Automated email reports after public purchases and options to resend or email shared reports.
 - **Landing Page:** A public website for unauthenticated visitors, detailing features, pricing, and providing navigation to key functionalities.
+- **Referral Codes & Discounts:** After a successful purchase, users receive a unique referral code (e.g., "GREG-1234"). Sharing the code gives new customers $10 off ($40 instead of $50). The referrer earns a $10 credit per use. Tracked via `referral_codes` table with uses_count and credit_balance.
 
 ### System Design Choices
 - **Modular Backend:** Clear separation of routes, database access, and external API integrations.

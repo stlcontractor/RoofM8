@@ -206,6 +206,7 @@ export const roofPurchases = pgTable("roof_purchases", {
   stripePaymentStatus: text("stripe_payment_status").notNull().default("pending"),
   measurementId: integer("measurement_id"),
   accessToken: text("access_token").notNull(),
+  referralCode: text("referral_code"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -226,6 +227,20 @@ export const reportCredits = pgTable("report_credits", {
 export type ReportCredit = typeof reportCredits.$inferSelect;
 export const insertReportCreditSchema = createInsertSchema(reportCredits).omit({ id: true, createdAt: true });
 export type InsertReportCredit = z.infer<typeof insertReportCreditSchema>;
+
+// ── Referral codes table ──────────────────────────────────────────────────
+export const referralCodes = pgTable("referral_codes", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  ownerEmail: text("owner_email").notNull(),
+  usesCount: integer("uses_count").notNull().default(0),
+  creditBalance: integer("credit_balance").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export type ReferralCode = typeof referralCodes.$inferSelect;
+export const insertReferralCodeSchema = createInsertSchema(referralCodes).omit({ id: true, createdAt: true });
+export type InsertReferralCode = z.infer<typeof insertReferralCodeSchema>;
 
 // ── Auth sessions table ────────────────────────────────────────────────────
 export const authSessions = pgTable("auth_sessions", {
