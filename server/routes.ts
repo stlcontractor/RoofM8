@@ -1118,20 +1118,110 @@ export async function registerRoutes(
 
   // ── Public Roof Measurement Purchase Flow ──────────────────────────────────
   // Step 1: Create checkout session — user provides email + address, gets redirected to Stripe
-  app.post("/api/public/checkout", async (req, res) => {
-    const schema = z.object({
+  const PRICING_PACKAGES: Record<string, { quantity: number; priceInCents: number; label: string }> = {
+    "1": { quantity: 1, priceInCents: 5000, label: "1 Roof Measurement Report" },
+    "3": { quantity: 3, priceInCents: 12000, label: "3-Pack Roof Measurement Reports" },
+    "5": { quantity: 5, priceInCents: 20000, label: "5-Pack Roof Measurement Reports" },
+  };
+
+  app.get("/api/public/credits", async (req, res) => {
+    const email = req.query.email as string;
+    if (!email) return res.status(400).json({ message: "Email required" });
+    try {
+      const available = await storage.getAvailableCredits(email);
+      res.json({ credits: available });
+    } catch (err) {
+      console.error("Credits check error:", err);
+      res.status(500).json({ message: "Failed to check credits" });
+    }
+  });
+
+  app.post("/api/public/redeem-credit", async (req, res) => {
+    const redeemSchema = z.object({
       email: z.string().email(),
       address: z.string().min(5),
     });
 
     try {
-      const { email, address } = schema.parse(req.body);
+      const { email, address } = redeemSchema.parse(req.body);
+      const available = await storage.getAvailableCredits(email);
+      if (available <= 0) {
+        return res.status(400).json({ message: "No credits available" });
+      }
+
+      const usedCredit = await storage.useCredit(email);
+      if (!usedCredit) {
+        return res.status(400).json({ message: "No credits available" });
+      }
+
+      const accessToken = crypto.randomBytes(24).toString("hex");
+
+      try {
+        const solarData = await solarClient.getSolarMeasurement(address);
+        const roofingBreakdown = calculateRoofingBreakdown(solarData.roofGeometry);
+        const measurement = await storage.createMeasurement({
+          address,
+          totalSqFt: solarData.totalSqFt,
+          pitchData: solarData.pitchData,
+          diagramUrl: solarData.diagramUrl,
+          roofGeometry: solarData.roofGeometry,
+          roofingBreakdown,
+          imageryDate: solarData.imageryDate || null,
+        });
+
+        await storage.createRoofPurchase({
+          email,
+          address,
+          stripeSessionId: `credit-redemption-${Date.now()}`,
+          stripePaymentStatus: "paid",
+          accessToken,
+          measurementId: measurement.id,
+        });
+
+        const domain = process.env.REPLIT_DOMAINS?.split(",")[0];
+        const emailBase = domain ? `https://${domain}` : `${req.protocol}://${req.get("host")}`;
+        if (measurement.shareToken) {
+          const shareUrl = `${emailBase}/report/${measurement.shareToken}`;
+          const company = await storage.getCompanySettings();
+          import("./email").then(({ sendReportEmail }) => {
+            sendReportEmail(email, measurement, shareUrl, company).catch(console.error);
+          });
+        }
+
+        res.json({ token: accessToken, redirectUrl: `/roof/success?token=${accessToken}` });
+      } catch (measurementErr) {
+        await storage.restoreCredit(usedCredit.id);
+        throw measurementErr;
+      }
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({ message: err.errors[0].message });
+      }
+      console.error("Credit redemption error:", err);
+      res.status(500).json({ message: "Failed to redeem credit" });
+    }
+  });
+
+  app.post("/api/public/checkout", async (req, res) => {
+    const checkoutSchema = z.object({
+      email: z.string().email(),
+      address: z.string().min(5),
+      packageSize: z.enum(["1", "3", "5"]).default("1"),
+    });
+
+    try {
+      const { email, address, packageSize } = checkoutSchema.parse(req.body);
+      const pkg = PRICING_PACKAGES[packageSize];
       const { getUncachableStripeClient } = await import("./stripeClient");
       const stripe = await getUncachableStripeClient();
 
       const accessToken = crypto.randomBytes(24).toString("hex");
       const domain = process.env.REPLIT_DOMAINS?.split(",")[0];
       const base = domain ? `https://${domain}` : `${req.protocol}://${req.get("host")}`;
+
+      const description = packageSize === "1"
+        ? `Satellite roof measurement for: ${address}`
+        : `${pkg.quantity}-pack roof measurement reports (first report: ${address})`;
 
       const session = await stripe.checkout.sessions.create({
         payment_method_types: ["card"],
@@ -1140,10 +1230,10 @@ export async function registerRoutes(
           {
             price_data: {
               currency: "usd",
-              unit_amount: 5000,
+              unit_amount: pkg.priceInCents,
               product_data: {
-                name: "Roof Measurement Report",
-                description: `Satellite roof measurement for: ${address}`,
+                name: pkg.label,
+                description,
               },
             },
             quantity: 1,
@@ -1155,6 +1245,8 @@ export async function registerRoutes(
         metadata: {
           address,
           accessToken,
+          packageSize,
+          packageQuantity: String(pkg.quantity),
         },
       });
 
@@ -1197,6 +1289,19 @@ export async function registerRoutes(
 
       if (session.payment_status === "paid" && purchase.stripePaymentStatus !== "paid") {
         await storage.updateRoofPurchase(purchase.id, { stripePaymentStatus: "paid" });
+
+        const packageSize = session.metadata?.packageSize || "1";
+        const packageQuantity = parseInt(session.metadata?.packageQuantity || "1", 10);
+        if (packageQuantity > 1) {
+          const extraCredits = packageQuantity - 1;
+          await storage.createReportCredit({
+            email: purchase.email,
+            totalCredits: extraCredits,
+            usedCredits: 0,
+            packageType: `${packageQuantity}-pack`,
+            stripeSessionId: session.id,
+          });
+        }
 
         if (!purchase.measurementId) {
           const solarData = await solarClient.getSolarMeasurement(purchase.address);

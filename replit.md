@@ -116,6 +116,13 @@ To register RoofM8 as a ServiceM8 addon:
 ## Public Roof Measurement (Pay-Per-Pull)
 - **Landing page:** `/roof` — mobile-first public page, no login needed
 - **Flow:** Enter email + address → pay $50 via Stripe checkout → get instant results at `/roof/success`
+- **Bulk pricing:** 3 package options — Single ($50), 3-Pack ($120, save $30), 5-Pack ($200, save $50)
+- **Credit system:** Multi-pack purchases create report credits tied to the buyer's email
+  - `report_credits` table tracks email, totalCredits, usedCredits, packageType, stripeSessionId
+  - First report in a pack is generated immediately; remaining credits stored for future use
+  - Returning users get credits auto-detected on email blur; can redeem credits without payment
+  - Credit redemption is failure-safe: if measurement generation fails, the credit is restored
+  - API: `GET /api/public/credits?email=...` checks balance, `POST /api/public/redeem-credit` uses a credit
 - **Stripe integration:** Replit connector-based, webhook handler for payment sync, `stripe-replit-sync` for data management
 - **Database:** `roof_purchases` table tracks email, address, stripe session, payment status, and access token
 - **Access:** Each purchase gets a unique token; results page polls until measurement is ready

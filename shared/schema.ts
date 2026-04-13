@@ -212,6 +212,21 @@ export const roofPurchases = pgTable("roof_purchases", {
 export type RoofPurchase = typeof roofPurchases.$inferSelect;
 export const insertRoofPurchaseSchema = createInsertSchema(roofPurchases).omit({ id: true, createdAt: true });
 
+// ── Report credits table (bulk purchases) ─────────────────────────────────
+export const reportCredits = pgTable("report_credits", {
+  id: serial("id").primaryKey(),
+  email: text("email").notNull(),
+  totalCredits: integer("total_credits").notNull(),
+  usedCredits: integer("used_credits").notNull().default(0),
+  packageType: text("package_type").notNull(),
+  stripeSessionId: text("stripe_session_id").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export type ReportCredit = typeof reportCredits.$inferSelect;
+export const insertReportCreditSchema = createInsertSchema(reportCredits).omit({ id: true, createdAt: true });
+export type InsertReportCredit = z.infer<typeof insertReportCreditSchema>;
+
 // ── Auth sessions table ────────────────────────────────────────────────────
 export const authSessions = pgTable("auth_sessions", {
   id: text("id").primaryKey(),

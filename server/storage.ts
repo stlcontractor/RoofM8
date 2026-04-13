@@ -4,6 +4,7 @@ import {
   users,
   companySettings,
   roofPurchases,
+  reportCredits,
   teams,
   teamInvitations,
   type Measurement,
@@ -11,6 +12,7 @@ import {
   type RoofingBreakdown,
   type CompanySettings,
   type RoofPurchase,
+  type ReportCredit,
   type Team,
   type TeamInvitation,
 } from "@shared/schema";
@@ -55,6 +57,12 @@ export interface IStorage {
   getTeamInvitationsByTeam(teamId: number): Promise<TeamInvitation[]>;
   getPendingInvitationByEmail(email: string, teamId: number): Promise<TeamInvitation | undefined>;
   updateTeamInvitation(id: number, updates: Partial<typeof teamInvitations.$inferInsert>): Promise<TeamInvitation | undefined>;
+
+  createReportCredit(credit: typeof reportCredits.$inferInsert): Promise<ReportCredit>;
+  getReportCreditsByEmail(email: string): Promise<ReportCredit[]>;
+  getAvailableCredits(email: string): Promise<number>;
+  useCredit(email: string): Promise<ReportCredit | undefined>;
+  restoreCredit(creditId: number): Promise<ReportCredit | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -246,6 +254,43 @@ export class DatabaseStorage implements IStorage {
   async updateTeamInvitation(id: number, updates: Partial<typeof teamInvitations.$inferInsert>): Promise<TeamInvitation | undefined> {
     const [inv] = await db.update(teamInvitations).set(updates).where(eq(teamInvitations.id, id)).returning();
     return inv;
+  }
+
+  async createReportCredit(credit: typeof reportCredits.$inferInsert): Promise<ReportCredit> {
+    const [c] = await db.insert(reportCredits).values(credit).returning();
+    return c;
+  }
+
+  async getReportCreditsByEmail(email: string): Promise<ReportCredit[]> {
+    return await db.select().from(reportCredits).where(eq(reportCredits.email, email)).orderBy(reportCredits.id);
+  }
+
+  async getAvailableCredits(email: string): Promise<number> {
+    const credits = await this.getReportCreditsByEmail(email);
+    return credits.reduce((sum, c) => sum + (c.totalCredits - c.usedCredits), 0);
+  }
+
+  async useCredit(email: string): Promise<ReportCredit | undefined> {
+    const credits = await this.getReportCreditsByEmail(email);
+    const available = credits.find(c => c.usedCredits < c.totalCredits);
+    if (!available) return undefined;
+    const [updated] = await db
+      .update(reportCredits)
+      .set({ usedCredits: available.usedCredits + 1 })
+      .where(eq(reportCredits.id, available.id))
+      .returning();
+    return updated;
+  }
+
+  async restoreCredit(creditId: number): Promise<ReportCredit | undefined> {
+    const [credit] = await db.select().from(reportCredits).where(eq(reportCredits.id, creditId));
+    if (!credit || credit.usedCredits <= 0) return undefined;
+    const [updated] = await db
+      .update(reportCredits)
+      .set({ usedCredits: credit.usedCredits - 1 })
+      .where(eq(reportCredits.id, creditId))
+      .returning();
+    return updated;
   }
 }
 

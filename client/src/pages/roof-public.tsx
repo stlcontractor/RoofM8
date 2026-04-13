@@ -1,11 +1,17 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Satellite, MapPin, FileText, CreditCard, ArrowRight, Shield, CheckCircle, ChevronDown, ChevronUp } from "lucide-react";
+import { Satellite, MapPin, FileText, CreditCard, ArrowRight, Shield, CheckCircle, ChevronDown, ChevronUp, Zap, Package } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { AddressAutocomplete } from "@/components/address-autocomplete";
 import { MapPreview } from "@/components/map-preview";
+
+const PACKAGES = [
+  { size: "1", quantity: 1, price: 50, perReport: 50, label: "Single Report", savings: null },
+  { size: "3", quantity: 3, price: 120, perReport: 40, label: "3-Pack", savings: "Save $30" },
+  { size: "5", quantity: 5, price: 200, perReport: 40, label: "5-Pack", savings: "Save $50" },
+];
 
 export default function RoofPublic() {
   const [email, setEmail] = useState("");
@@ -15,12 +21,15 @@ export default function RoofPublic() {
   const [coordinates, setCoordinates] = useState<{ lat: number; lng: number } | null>(null);
   const [browserKey, setBrowserKey] = useState("");
   const geocodeTimer = useRef<ReturnType<typeof setTimeout>>();
+  const [selectedPackage, setSelectedPackage] = useState("1");
+  const [credits, setCredits] = useState<number | null>(null);
+  const [checkingCredits, setCheckingCredits] = useState(false);
   const { toast } = useToast();
-
 
   const cancelled = new URLSearchParams(window.location.search).get("cancelled");
 
   useEffect(() => {
+    document.title = "Skywalk — Instant Satellite Roof Measurements";
     fetch("/api/public/google-places-key")
       .then((r) => r.json())
       .then((data: { key: string }) => {
@@ -52,6 +61,22 @@ export default function RoofPublic() {
     }
   }, []);
 
+  async function checkCredits(emailToCheck: string) {
+    if (!emailToCheck || !emailToCheck.includes("@")) return;
+    setCheckingCredits(true);
+    try {
+      const res = await fetch(`/api/public/credits?email=${encodeURIComponent(emailToCheck)}`);
+      const data = await res.json();
+      if (res.ok) {
+        setCredits(data.credits);
+      }
+    } catch {
+      setCredits(null);
+    } finally {
+      setCheckingCredits(false);
+    }
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!email || !address) {
@@ -61,19 +86,36 @@ export default function RoofPublic() {
 
     setLoading(true);
     try {
-      const res = await fetch("/api/public/checkout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, address }),
-      });
-      const data = await res.json();
+      if (credits && credits > 0) {
+        const res = await fetch("/api/public/redeem-credit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, address }),
+        });
+        const data = await res.json();
 
-      if (!res.ok) {
-        throw new Error(data.message || "Checkout failed");
-      }
+        if (!res.ok) {
+          throw new Error(data.message || "Redemption failed");
+        }
 
-      if (data.url) {
-        window.location.href = data.url;
+        if (data.redirectUrl) {
+          window.location.href = data.redirectUrl;
+        }
+      } else {
+        const res = await fetch("/api/public/checkout", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, address, packageSize: selectedPackage }),
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.message || "Checkout failed");
+        }
+
+        if (data.url) {
+          window.location.href = data.url;
+        }
       }
     } catch (err: any) {
       toast({ title: err.message || "Something went wrong", variant: "destructive" });
@@ -82,9 +124,8 @@ export default function RoofPublic() {
     }
   }
 
-  useEffect(() => {
-    document.title = "Skywalk — Instant Satellite Roof Measurements";
-  }, []);
+  const selectedPkg = PACKAGES.find(p => p.size === selectedPackage) || PACKAGES[0];
+  const usingCredits = credits !== null && credits > 0;
 
   return (
     <>
@@ -122,6 +163,13 @@ export default function RoofPublic() {
             </div>
           )}
 
+          {usingCredits && (
+            <div className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg p-3 text-sm text-green-800 dark:text-green-200 text-center mb-6 flex items-center justify-center gap-2" data-testid="text-credits-available">
+              <Zap className="w-4 h-4" />
+              You have <strong>{credits}</strong> report credit{credits !== 1 ? "s" : ""} remaining. Enter an address to use one!
+            </div>
+          )}
+
           <Card className="shadow-lg border-0 bg-white dark:bg-slate-800 mb-8">
             <div className="h-1 bg-gradient-to-r from-blue-600 to-indigo-600 rounded-t-xl" />
             <CardContent className="p-6">
@@ -135,12 +183,15 @@ export default function RoofPublic() {
                     type="email"
                     placeholder="you@example.com"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => { setEmail(e.target.value); setCredits(null); }}
+                    onBlur={() => checkCredits(email)}
                     required
                     data-testid="input-email"
                     className="h-12 text-base"
                   />
-                  <p className="text-xs text-muted-foreground mt-1">We'll send a receipt to this address</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {checkingCredits ? "Checking for credits..." : "We'll send a receipt to this address"}
+                  </p>
                 </div>
 
                 <div>
@@ -174,13 +225,56 @@ export default function RoofPublic() {
                   )}
                 </div>
 
+                {!usingCredits && (
+                  <div className="space-y-3" data-testid="section-package-selector">
+                    <label className="block text-sm font-medium text-foreground">
+                      Choose Your Package
+                    </label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {PACKAGES.map((pkg) => (
+                        <button
+                          key={pkg.size}
+                          type="button"
+                          onClick={() => setSelectedPackage(pkg.size)}
+                          data-testid={`button-package-${pkg.size}`}
+                          className={`relative rounded-lg border-2 p-3 text-center transition-all ${
+                            selectedPackage === pkg.size
+                              ? "border-blue-600 bg-blue-50 dark:bg-blue-900/30 dark:border-blue-400"
+                              : "border-border/50 bg-slate-50 dark:bg-slate-700/50 hover:border-border"
+                          }`}
+                        >
+                          {pkg.savings && (
+                            <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 bg-green-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap">
+                              {pkg.savings}
+                            </span>
+                          )}
+                          <div className="flex items-center justify-center gap-1 mb-1">
+                            {pkg.quantity > 1 ? <Package className="w-3.5 h-3.5 text-muted-foreground" /> : null}
+                            <span className="text-xs font-medium text-muted-foreground">{pkg.label}</span>
+                          </div>
+                          <div className="text-xl font-bold text-foreground">${pkg.price}</div>
+                          {pkg.quantity > 1 && (
+                            <div className="text-[10px] text-muted-foreground">${pkg.perReport}/report</div>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 <div className="bg-slate-50 dark:bg-slate-700/50 rounded-lg overflow-hidden">
                   <div className="p-4 flex items-center justify-between">
                     <div>
-                      <p className="text-sm font-medium text-foreground">Roof Measurement Report</p>
-                      <p className="text-xs text-muted-foreground">One-time payment</p>
+                      <p className="text-sm font-medium text-foreground" data-testid="text-package-name">
+                        {usingCredits ? "Roof Measurement Report" : selectedPkg.label}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {usingCredits ? "Using credit" : "One-time payment"}
+                      </p>
                     </div>
-                    <span className="text-2xl font-bold text-foreground">$50</span>
+                    <span className="text-2xl font-bold text-foreground" data-testid="text-price">
+                      {usingCredits ? "Free" : `$${selectedPkg.price}`}
+                    </span>
                   </div>
                   <button
                     type="button"
@@ -223,10 +317,16 @@ export default function RoofPublic() {
                       <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                       Processing...
                     </span>
+                  ) : usingCredits ? (
+                    <span className="flex items-center gap-2">
+                      <Zap className="w-4 h-4" />
+                      Use Credit & Get Report
+                      <ArrowRight className="w-4 h-4" />
+                    </span>
                   ) : (
                     <span className="flex items-center gap-2">
                       <CreditCard className="w-4 h-4" />
-                      Get Your Roof Report
+                      {selectedPkg.quantity > 1 ? `Buy ${selectedPkg.label}` : "Get Your Roof Report"}
                       <ArrowRight className="w-4 h-4" />
                     </span>
                   )}
@@ -234,7 +334,7 @@ export default function RoofPublic() {
 
                 <div className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
                   <Shield className="w-3 h-3" />
-                  Secure payment via Stripe
+                  {usingCredits ? "Instant report delivery" : "Secure payment via Stripe"}
                 </div>
               </form>
             </CardContent>
@@ -263,7 +363,7 @@ export default function RoofPublic() {
             <h2 className="text-lg font-semibold text-foreground text-center">How It Works</h2>
             {[
               { step: "1", text: "Enter the property address" },
-              { step: "2", text: "Pay $50 via secure checkout" },
+              { step: "2", text: "Pay $50 via secure checkout — or save with a multi-pack" },
               { step: "3", text: "Get your report instantly — view and download as PDF" },
             ].map((item, i) => (
               <div key={i} className="flex items-center gap-3 bg-white dark:bg-slate-800 rounded-lg border border-border/50 px-4 py-3">
