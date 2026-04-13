@@ -1079,6 +1079,23 @@ export async function registerRoutes(
     res.json({ key });
   });
 
+  app.get("/api/public/geocode", async (req, res) => {
+    const address = req.query.address as string;
+    if (!address || typeof address !== "string" || address.trim().length === 0) {
+      return res.status(400).json({ message: "Address is required" });
+    }
+    try {
+      const coords = await solarClient.geocodeAddress(address.trim());
+      if (!coords) {
+        return res.status(404).json({ message: "Could not geocode address" });
+      }
+      res.json(coords);
+    } catch (err) {
+      console.error("Geocode endpoint error:", err);
+      res.status(500).json({ message: "Geocoding failed" });
+    }
+  });
+
   // ── Public Shared Report ────────────────────────────────────────────────────
   app.get("/api/public/report/:token", async (req, res) => {
     try {

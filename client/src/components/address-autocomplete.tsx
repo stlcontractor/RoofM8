@@ -36,6 +36,7 @@ function loadGoogleMaps(apiKey: string): Promise<void> {
 interface AddressAutocompleteProps {
   value: string;
   onChange: (value: string) => void;
+  onCoordinates?: (coords: { lat: number; lng: number } | null) => void;
   onBlur?: () => void;
   name?: string;
   placeholder?: string;
@@ -49,6 +50,7 @@ interface AddressAutocompleteProps {
 export function AddressAutocomplete({
   value,
   onChange,
+  onCoordinates,
   onBlur,
   name,
   placeholder = "123 Main St, City, State ZIP",
@@ -68,7 +70,7 @@ export function AddressAutocomplete({
 
     const autocomplete = new google.maps.places.Autocomplete(inputRef.current, {
       types: ["address"],
-      fields: ["formatted_address"],
+      fields: ["formatted_address", "geometry"],
     });
 
     autocomplete.addListener("place_changed", () => {
@@ -76,10 +78,16 @@ export function AddressAutocomplete({
       if (place?.formatted_address) {
         onChange(place.formatted_address);
       }
+      if (place?.geometry?.location && onCoordinates) {
+        onCoordinates({
+          lat: place.geometry.location.lat(),
+          lng: place.geometry.location.lng(),
+        });
+      }
     });
 
     autocompleteRef.current = autocomplete;
-  }, [onChange]);
+  }, [onChange, onCoordinates]);
 
   useEffect(() => {
     let cancelled = false;
@@ -119,7 +127,12 @@ export function AddressAutocomplete({
       type="text"
       placeholder={placeholder}
       value={value}
-      onChange={(e) => onChange(e.target.value)}
+      onChange={(e) => {
+        onChange(e.target.value);
+        if (onCoordinates) {
+          onCoordinates(null);
+        }
+      }}
       onBlur={onBlur}
       disabled={disabled}
       required={required}

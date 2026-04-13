@@ -175,9 +175,17 @@ To register RoofM8 as a ServiceM8 addon:
 - **Component:** `client/src/components/address-autocomplete.tsx` — reusable Google Places Autocomplete wrapper
 - **How it works:** Fetches browser-restricted Google API key from `GET /api/public/google-places-key`, dynamically loads Google Maps JS SDK, initializes Places Autocomplete restricted to street addresses
 - **API Key:** Uses `GOOGLE_PLACES_BROWSER_KEY` env var (separate from `GOOGLE_API_KEY` used server-side for Solar/Geocoding). The browser key should be restricted to Places API and HTTP referrers in Google Cloud Console.
+- **Coordinates callback:** `onCoordinates` optional prop returns `{lat, lng}` from Places geometry when an autocomplete result is selected, or `null` when the user manually edits the text
 - **Integrated in:** `/roof` page (roof-public.tsx) and dashboard measurement form (measurement-form.tsx)
 - **Graceful degradation:** If API key is missing or Google Maps fails to load, the input works as a plain text field
 - **Mobile:** CSS styles for `.pac-container` ensure proper z-index, touch targets (min-height 44px), and responsive width on mobile
+
+## Map Preview on /roof
+- **Component:** `client/src/components/map-preview.tsx` — shows a Google Static Maps image centered on property coordinates
+- **Geocode endpoint:** `GET /api/public/geocode?address=...` — server-side geocoding proxy reusing `solarClient.geocodeAddress()`, returns `{lat, lng}`
+- **Flow:** When user selects an address from autocomplete, coordinates come from Places geometry. When user types/pastes without selecting, a debounced fallback geocodes via `/api/public/geocode` on blur.
+- **Preview clears** when user manually edits the address field (coordinates reset to null)
+- **Requires:** `GOOGLE_PLACES_BROWSER_KEY` for Static Maps image URL, `GOOGLE_API_KEY` for server-side geocoding fallback
 
 ## Future Enhancements
 - Integrate with real ServiceM8 marketplace for subscription verification

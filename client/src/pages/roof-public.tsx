@@ -1,20 +1,56 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Satellite, MapPin, FileText, CreditCard, ArrowRight, Shield, CheckCircle, ChevronDown, ChevronUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { AddressAutocomplete } from "@/components/address-autocomplete";
+import { MapPreview } from "@/components/map-preview";
 
 export default function RoofPublic() {
   const [email, setEmail] = useState("");
   const [address, setAddress] = useState("");
   const [loading, setLoading] = useState(false);
   const [showIncludes, setShowIncludes] = useState(false);
+  const [coordinates, setCoordinates] = useState<{ lat: number; lng: number } | null>(null);
+  const [browserKey, setBrowserKey] = useState("");
+  const geocodeTimer = useRef<ReturnType<typeof setTimeout>>();
   const { toast } = useToast();
 
 
   const cancelled = new URLSearchParams(window.location.search).get("cancelled");
+
+  useEffect(() => {
+    fetch("/api/public/google-places-key")
+      .then((r) => r.json())
+      .then((data: { key: string }) => {
+        if (data.key) setBrowserKey(data.key);
+      })
+      .catch(() => {});
+  }, []);
+
+  const geocodeFallback = useCallback((addr: string) => {
+    if (!addr || addr.trim().length < 5) return;
+    clearTimeout(geocodeTimer.current);
+    geocodeTimer.current = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/public/geocode?address=${encodeURIComponent(addr.trim())}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.lat && data.lng) {
+            setCoordinates({ lat: data.lat, lng: data.lng });
+          }
+        }
+      } catch {}
+    }, 600);
+  }, []);
+
+  const handleCoordinates = useCallback((coords: { lat: number; lng: number } | null) => {
+    setCoordinates(coords);
+    if (coords) {
+      clearTimeout(geocodeTimer.current);
+    }
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -115,11 +151,27 @@ export default function RoofPublic() {
                     id="address"
                     placeholder="123 Main St, City, State ZIP"
                     value={address}
-                    onChange={setAddress}
+                    onChange={(val) => {
+                      setAddress(val);
+                    }}
+                    onCoordinates={handleCoordinates}
+                    onBlur={() => {
+                      if (address && !coordinates) {
+                        geocodeFallback(address);
+                      }
+                    }}
                     required
                     data-testid="input-address"
                     className="h-12 text-base"
                   />
+                  {coordinates && browserKey && (
+                    <MapPreview
+                      lat={coordinates.lat}
+                      lng={coordinates.lng}
+                      apiKey={browserKey}
+                      className="mt-2"
+                    />
+                  )}
                 </div>
 
                 <div className="bg-slate-50 dark:bg-slate-700/50 rounded-lg overflow-hidden">
