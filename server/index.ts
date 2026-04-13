@@ -2,8 +2,10 @@ import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
+import crypto from "crypto";
 import cookieParser from "cookie-parser";
 import { WebhookHandlers } from "./webhookHandlers";
+import { storage } from "./storage";
 
 
 const app = express();
@@ -116,6 +118,23 @@ app.use((req, res, next) => {
   }
 
   await registerRoutes(httpServer, app);
+
+  try {
+    const adminEmail = "stlcontractorconnect@icloud.com";
+    const existing = await storage.getUserByEmail(adminEmail);
+    if (!existing) {
+      const hashedPassword = crypto.createHash("sha256").update("Connect12$").digest("hex");
+      await storage.createUser({
+        email: adminEmail,
+        password: hashedPassword,
+        isAdmin: 1,
+        measurementsLimit: 1000,
+      });
+      log("Admin user seeded successfully");
+    }
+  } catch (err) {
+    console.error("Admin seed error (non-fatal):", err);
+  }
 
   app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
