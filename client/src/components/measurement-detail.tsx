@@ -9,15 +9,26 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useMeasurement } from "@/hooks/use-measurements";
 import { MaterialsBreakdown } from "./materials-breakdown";
 import { SatelliteMap } from "./satellite-map";
+import { CertainTeedPicker } from "./certainteed-picker";
+import { RoofVisualizer } from "./roof-visualizer";
 import { generatePDF } from "@/lib/pdf-generator";
 import { useToast } from "@/hooks/use-toast";
-import type { RoofGeometry, RoofingBreakdown } from "@shared/schema";
+import type { RoofGeometry, RoofingBreakdown, CertainTeedColor, CertainTeedProductLine } from "@shared/schema";
 
 export function MeasurementDetail({ id }: { id: number | null }) {
   const { data: measurement, isLoading } = useMeasurement(id);
   const [copied, setCopied] = useState(false);
   const [pdfLoading, setPdfLoading] = useState(false);
+  const [selectedLine, setSelectedLine] = useState<string | null>(null);
+  const [selectedColor, setSelectedColor] = useState<CertainTeedColor | null>(null);
+  const [selectedProductName, setSelectedProductName] = useState<string>("");
   const { toast } = useToast();
+
+  function handleCertainTeedSelect(line: CertainTeedProductLine, color: CertainTeedColor) {
+    setSelectedLine(line.id);
+    setSelectedColor(color);
+    setSelectedProductName(line.name);
+  }
 
   async function handleDownloadPDF() {
     if (!measurement) return;
@@ -240,6 +251,18 @@ export function MeasurementDetail({ id }: { id: number | null }) {
       <LinearMeasurementsCard geometry={measurement.roofGeometry as RoofGeometry | null} />
 
       <MaterialsBreakdown measurement={measurement} />
+
+      <CertainTeedPicker
+        selectedLine={selectedLine}
+        selectedColor={selectedColor}
+        onSelect={handleCertainTeedSelect}
+      />
+
+      <RoofVisualizer
+        address={measurement.address}
+        selectedColor={selectedColor}
+        productName={selectedProductName}
+      />
     </div>
   );
 }

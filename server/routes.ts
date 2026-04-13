@@ -5,7 +5,7 @@ import { storage } from "./storage";
 import { api } from "@shared/routes";
 import { solarClient } from "./solar";
 import { calculateRoofingBreakdown, detectRoofComplexity } from "./roofingCalc";
-import { pipeBootSchema, authSessions, addonSessions as addonSessionsTable } from "@shared/schema";
+import { pipeBootSchema, authSessions, addonSessions as addonSessionsTable, SUBSCRIPTION_PLANS, type SubscriptionPlanId } from "@shared/schema";
 import { z } from "zod";
 import crypto from "crypto";
 import { db } from "./db";
@@ -1526,6 +1526,157 @@ export async function registerRoutes(
     } catch {
       res.status(500).json({ message: "Stripe not configured" });
     }
+  });
+
+  // ── Subscription Management Routes ──────────────────────────────────────
+
+  app.get("/api/subscription", async (req, res) => {
+    const sessionToken = req.cookies?.session;
+    if (!sessionToken) return res.status(401).json({ message: "Not authenticated" });
+    const [session] = await db.select().from(authSessions).where(eq(authSessions.id, sessionToken));
+    if (!session || session.expiresAt < Date.now()) return res.status(401).json({ message: "Session expired" });
+
+    const sub = await storage.getSubscriptionByUserId(session.userId);
+    if (!sub) return res.json({ subscription: null, plans: SUBSCRIPTION_PLANS });
+    res.json({ subscription: sub, plans: SUBSCRIPTION_PLANS });
+  });
+
+  app.get("/api/subscription/plans", (_req, res) => {
+    res.json({ plans: SUBSCRIPTION_PLANS });
+  });
+
+  app.post("/api/subscription/checkout", async (req, res) => {
+    const sessionToken = req.cookies?.session;
+    if (!sessionToken) return res.status(401).json({ message: "Not authenticated" });
+    const [session] = await db.select().from(authSessions).where(eq(authSessions.id, sessionToken));
+    if (!session || session.expiresAt < Date.now()) return res.status(401).json({ message: "Session expired" });
+
+    const user = await storage.getUserById(session.userId);
+    if (!user) return res.status(404).json({ message: "User not found" });
+
+    const schema = z.object({ planId: z.enum(["starter", "professional", "business", "enterprise"]) });
+    try {
+      const { planId } = schema.parse(req.body);
+      const plan = SUBSCRIPTION_PLANS[planId];
+
+      const { getUncachableStripeClient } = await import("./stripeClient");
+      const stripe = await getUncachableStripeClient();
+
+      const domain = process.env.REPLIT_DOMAINS?.split(",")[0];
+      const base = domain ? `https://${domain}` : `${req.protocol}://${req.get("host")}`;
+
+      const checkoutSession = await stripe.checkout.sessions.create({
+        payment_method_types: ["card"],
+        customer_email: user.email,
+        mode: "subscription",
+        line_items: [{
+          price_data: {
+            currency: "usd",
+            recurring: { interval: "month" },
+            unit_amount: plan.priceMonthly * 100,
+            product_data: {
+              name: `Skywalk ${plan.name} Plan`,
+              description: `${plan.reportsPerMonth} roof measurement reports per month`,
+            },
+          },
+          quantity: 1,
+        }],
+        metadata: {
+          userId: String(user.id),
+          planId,
+          reportsLimit: String(plan.reportsPerMonth),
+        },
+        success_url: `${base}/account?subscription=success`,
+        cancel_url: `${base}/account?subscription=cancelled`,
+      });
+
+      res.json({ url: checkoutSession.url });
+    } catch (err) {
+      if (err instanceof z.ZodError) return res.status(400).json({ message: err.errors[0].message });
+      console.error("Subscription checkout error:", err);
+      res.status(500).json({ message: "Failed to create checkout session" });
+    }
+  });
+
+  app.post("/api/subscription/activate", async (req, res) => {
+    const sessionToken = req.cookies?.session;
+    if (!sessionToken) return res.status(401).json({ message: "Not authenticated" });
+    const [session] = await db.select().from(authSessions).where(eq(authSessions.id, sessionToken));
+    if (!session || session.expiresAt < Date.now()) return res.status(401).json({ message: "Session expired" });
+
+    const { sessionId } = req.body;
+    if (!sessionId) return res.status(400).json({ message: "Session ID required" });
+
+    try {
+      const { getUncachableStripeClient } = await import("./stripeClient");
+      const stripe = await getUncachableStripeClient();
+      const checkoutSession = await stripe.checkout.sessions.retrieve(sessionId);
+
+      if (checkoutSession.payment_status !== "paid") {
+        return res.status(400).json({ message: "Payment not completed" });
+      }
+
+      const planId = checkoutSession.metadata?.planId as SubscriptionPlanId;
+      const reportsLimit = parseInt(checkoutSession.metadata?.reportsLimit || "10");
+
+      const existingSub = await storage.getSubscriptionByUserId(session.userId);
+      if (existingSub) {
+        await storage.updateSubscription(existingSub.id, { status: "cancelled" });
+      }
+
+      const sub = await storage.createSubscription({
+        userId: session.userId,
+        planId,
+        stripeSubscriptionId: checkoutSession.subscription as string,
+        stripeCustomerId: checkoutSession.customer as string,
+        status: "active",
+        reportsUsed: 0,
+        reportsLimit,
+        currentPeriodStart: new Date(),
+        currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      });
+
+      await storage.updateUser(session.userId, {
+        measurementsLimit: reportsLimit,
+        measurementsUsed: 0,
+      });
+
+      res.json({ subscription: sub });
+    } catch (err) {
+      console.error("Subscription activation error:", err);
+      res.status(500).json({ message: "Failed to activate subscription" });
+    }
+  });
+
+  app.post("/api/subscription/cancel", async (req, res) => {
+    const sessionToken = req.cookies?.session;
+    if (!sessionToken) return res.status(401).json({ message: "Not authenticated" });
+    const [session] = await db.select().from(authSessions).where(eq(authSessions.id, sessionToken));
+    if (!session || session.expiresAt < Date.now()) return res.status(401).json({ message: "Session expired" });
+
+    try {
+      const sub = await storage.getSubscriptionByUserId(session.userId);
+      if (!sub) return res.status(404).json({ message: "No active subscription" });
+
+      if (sub.stripeSubscriptionId) {
+        const { getUncachableStripeClient } = await import("./stripeClient");
+        const stripe = await getUncachableStripeClient();
+        await stripe.subscriptions.update(sub.stripeSubscriptionId, {
+          cancel_at_period_end: true,
+        });
+      }
+
+      await storage.updateSubscription(sub.id, { cancelAtPeriodEnd: 1 });
+      res.json({ message: "Subscription will cancel at end of billing period" });
+    } catch (err) {
+      console.error("Subscription cancel error:", err);
+      res.status(500).json({ message: "Failed to cancel subscription" });
+    }
+  });
+
+  app.get("/api/certainteed/products", async (_req, res) => {
+    const { CERTAINTEED_PRODUCTS } = await import("@shared/schema");
+    res.json({ products: CERTAINTEED_PRODUCTS });
   });
 
   return httpServer;

@@ -8,6 +8,7 @@ import {
   referralCodes,
   teams,
   teamInvitations,
+  subscriptions,
   type Measurement,
   type User,
   type RoofingBreakdown,
@@ -17,8 +18,9 @@ import {
   type ReferralCode,
   type Team,
   type TeamInvitation,
+  type Subscription,
 } from "@shared/schema";
-import { eq, and, inArray, sql } from "drizzle-orm";
+import { eq, and, inArray, sql, desc } from "drizzle-orm";
 import crypto from "crypto";
 
 export interface IStorage {
@@ -70,6 +72,13 @@ export interface IStorage {
   getReferralCodeByCode(code: string): Promise<ReferralCode | undefined>;
   getReferralCodeByEmail(email: string): Promise<ReferralCode | undefined>;
   incrementReferralUses(code: string, creditAmount: number): Promise<ReferralCode | undefined>;
+
+  getSubscriptionByUserId(userId: number): Promise<Subscription | undefined>;
+  getSubscriptionByStripeId(stripeSubId: string): Promise<Subscription | undefined>;
+  createSubscription(sub: typeof subscriptions.$inferInsert): Promise<Subscription>;
+  updateSubscription(id: number, updates: Partial<typeof subscriptions.$inferInsert>): Promise<Subscription | undefined>;
+  incrementSubscriptionReports(userId: number): Promise<Subscription | undefined>;
+  resetSubscriptionReports(subId: number): Promise<Subscription | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -322,6 +331,50 @@ export class DatabaseStorage implements IStorage {
     if (!rc) return undefined;
     const rows = Array.isArray(rc) ? rc : (rc as any).rows ?? [rc];
     return rows[0] as ReferralCode | undefined;
+  }
+
+  async getSubscriptionByUserId(userId: number): Promise<Subscription | undefined> {
+    const [s] = await db.select().from(subscriptions)
+      .where(and(eq(subscriptions.userId, userId), eq(subscriptions.status, "active")))
+      .orderBy(desc(subscriptions.createdAt));
+    return s;
+  }
+
+  async getSubscriptionByStripeId(stripeSubId: string): Promise<Subscription | undefined> {
+    const [s] = await db.select().from(subscriptions)
+      .where(eq(subscriptions.stripeSubscriptionId, stripeSubId));
+    return s;
+  }
+
+  async createSubscription(sub: typeof subscriptions.$inferInsert): Promise<Subscription> {
+    const [s] = await db.insert(subscriptions).values(sub).returning();
+    return s;
+  }
+
+  async updateSubscription(id: number, updates: Partial<typeof subscriptions.$inferInsert>): Promise<Subscription | undefined> {
+    const [s] = await db.update(subscriptions)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(subscriptions.id, id))
+      .returning();
+    return s;
+  }
+
+  async incrementSubscriptionReports(userId: number): Promise<Subscription | undefined> {
+    const sub = await this.getSubscriptionByUserId(userId);
+    if (!sub) return undefined;
+    const [s] = await db.update(subscriptions)
+      .set({ reportsUsed: sub.reportsUsed + 1, updatedAt: new Date() })
+      .where(eq(subscriptions.id, sub.id))
+      .returning();
+    return s;
+  }
+
+  async resetSubscriptionReports(subId: number): Promise<Subscription | undefined> {
+    const [s] = await db.update(subscriptions)
+      .set({ reportsUsed: 0, updatedAt: new Date() })
+      .where(eq(subscriptions.id, subId))
+      .returning();
+    return s;
   }
 }
 

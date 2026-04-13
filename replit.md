@@ -22,6 +22,8 @@ The backend is built with Express.js and TypeScript, using PostgreSQL with Drizz
 - **Authentication & Authorization:** Email/password login, SHA256 hashing, 7-day session cookies, and admin roles for user/pricing management.
 - **Measurement Management:** Creation, retrieval, and update of roof measurements with automatic computation of roofing breakdowns and cost estimates.
 - **Material Presets:** Four predefined material presets with configurable unit, coverage, and overlap factors.
+- **CertainTeed Shingle Selector:** Full CertainTeed product line catalog (Landmark, Landmark Pro, Presidential Shake, Grand Manor, Landmark TL) with color swatches. Users pick a product line and color, then see a satellite roof overlay visualization showing the selected color on their actual roof.
+- **Subscription Plans:** Tiered subscription model (Starter $79/mo 10 reports, Professional $149/mo 30 reports, Business $299/mo 75 reports, Enterprise $499/mo 200 reports). Larger plans have lower per-report costs. Managed via Stripe recurring billing with subscription lifecycle (create, cancel, period tracking). `subscriptions` table tracks plan, usage, and Stripe IDs.
 - **ServiceM8 Integration:** Manifest-driven addon with event callbacks, embeddable job view, and ability to post PDF reports to ServiceM8 job diaries.
 - **Measurement Limits:** Per-tier limits on measurements enforced at both user and team levels.
 - **Team Accounts:** Functionality for users to create and manage teams, including inviting members and sharing measurement quotas and data.

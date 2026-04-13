@@ -242,6 +242,160 @@ export type ReferralCode = typeof referralCodes.$inferSelect;
 export const insertReferralCodeSchema = createInsertSchema(referralCodes).omit({ id: true, createdAt: true });
 export type InsertReferralCode = z.infer<typeof insertReferralCodeSchema>;
 
+// ── Subscriptions table ────────────────────────────────────────────────────
+export const subscriptions = pgTable("subscriptions", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull(),
+  planId: text("plan_id").notNull(),
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  stripeCustomerId: text("stripe_customer_id"),
+  status: text("status").notNull().default("active"),
+  currentPeriodStart: timestamp("current_period_start"),
+  currentPeriodEnd: timestamp("current_period_end"),
+  reportsUsed: integer("reports_used").notNull().default(0),
+  reportsLimit: integer("reports_limit").notNull(),
+  cancelAtPeriodEnd: integer("cancel_at_period_end").default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export type Subscription = typeof subscriptions.$inferSelect;
+export const insertSubscriptionSchema = createInsertSchema(subscriptions).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertSubscription = z.infer<typeof insertSubscriptionSchema>;
+
+export const SUBSCRIPTION_PLANS = {
+  starter: {
+    id: "starter",
+    name: "Starter",
+    priceMonthly: 79,
+    reportsPerMonth: 10,
+    pricePerReport: 7.90,
+    features: ["10 reports/month", "Satellite measurements", "PDF reports", "Email support"],
+  },
+  professional: {
+    id: "professional",
+    name: "Professional",
+    priceMonthly: 149,
+    reportsPerMonth: 30,
+    pricePerReport: 4.97,
+    features: ["30 reports/month", "Everything in Starter", "CertainTeed visualizer", "Priority support"],
+  },
+  business: {
+    id: "business",
+    name: "Business",
+    priceMonthly: 299,
+    reportsPerMonth: 75,
+    pricePerReport: 3.99,
+    features: ["75 reports/month", "Everything in Professional", "Team accounts", "API access"],
+  },
+  enterprise: {
+    id: "enterprise",
+    name: "Enterprise",
+    priceMonthly: 499,
+    reportsPerMonth: 200,
+    pricePerReport: 2.50,
+    features: ["200 reports/month", "Everything in Business", "Custom branding", "Dedicated support"],
+  },
+} as const;
+
+export type SubscriptionPlanId = keyof typeof SUBSCRIPTION_PLANS;
+
+// ── CertainTeed Product Lines & Colors ────────────────────────────────────
+export interface CertainTeedColor {
+  name: string;
+  hex: string;
+}
+
+export interface CertainTeedProductLine {
+  id: string;
+  name: string;
+  description: string;
+  warranty: string;
+  colors: CertainTeedColor[];
+}
+
+export const CERTAINTEED_PRODUCTS: CertainTeedProductLine[] = [
+  {
+    id: "landmark",
+    name: "Landmark",
+    description: "Best-selling architectural shingle with classic styling",
+    warranty: "Lifetime limited",
+    colors: [
+      { name: "Weathered Wood", hex: "#8B7355" },
+      { name: "Driftwood", hex: "#A69279" },
+      { name: "Moire Black", hex: "#2C2C2C" },
+      { name: "Georgetown Gray", hex: "#6B6B6B" },
+      { name: "Charcoal Black", hex: "#383838" },
+      { name: "Burnt Sienna", hex: "#8B4513" },
+      { name: "Heather Blend", hex: "#7B6B5A" },
+      { name: "Pewter", hex: "#8E8E8E" },
+      { name: "Resawn Shake", hex: "#6B5B4F" },
+      { name: "Silver Birch", hex: "#A8A29E" },
+      { name: "Cobblestone Gray", hex: "#7A7570" },
+      { name: "Hunter Green", hex: "#2D5A27" },
+    ],
+  },
+  {
+    id: "landmark_pro",
+    name: "Landmark Pro",
+    description: "Premium architectural shingle with enhanced durability and depth",
+    warranty: "Lifetime limited",
+    colors: [
+      { name: "Weathered Wood", hex: "#8B7355" },
+      { name: "Driftwood", hex: "#A69279" },
+      { name: "Moire Black", hex: "#2C2C2C" },
+      { name: "Georgetown Gray", hex: "#6B6B6B" },
+      { name: "Pewterwood", hex: "#7A6F63" },
+      { name: "Max Def Weathered Wood", hex: "#9B8365" },
+      { name: "Max Def Moire Black", hex: "#333333" },
+      { name: "Max Def Georgetown Gray", hex: "#757575" },
+      { name: "Burnt Sienna", hex: "#8B4513" },
+      { name: "Heather Blend", hex: "#7B6B5A" },
+    ],
+  },
+  {
+    id: "presidential_shake",
+    name: "Presidential Shake",
+    description: "Luxury shingle mimicking authentic cedar shake appearance",
+    warranty: "Lifetime limited",
+    colors: [
+      { name: "Autumn Blend", hex: "#8B6914" },
+      { name: "Charcoal Black", hex: "#383838" },
+      { name: "Country Gray", hex: "#8E8682" },
+      { name: "Shadow Gray", hex: "#5C5C5C" },
+      { name: "Weathered Wood", hex: "#8B7355" },
+      { name: "Chestnut", hex: "#6B3A2A" },
+    ],
+  },
+  {
+    id: "grand_manor",
+    name: "Grand Manor",
+    description: "Ultra-premium designer shingle with dramatic shadow lines",
+    warranty: "Lifetime limited",
+    colors: [
+      { name: "Gatehouse Slate", hex: "#5A5A5A" },
+      { name: "Sherwood Forest", hex: "#3B5738" },
+      { name: "Weathered Wood", hex: "#8B7355" },
+      { name: "Georgian Brick", hex: "#7B3F2E" },
+      { name: "Tudor Brown", hex: "#5C4033" },
+    ],
+  },
+  {
+    id: "landmark_tl",
+    name: "Landmark TL",
+    description: "Triple-laminate shingle for maximum thickness and dimension",
+    warranty: "Lifetime limited",
+    colors: [
+      { name: "Weathered Wood", hex: "#8B7355" },
+      { name: "Moire Black", hex: "#2C2C2C" },
+      { name: "Georgetown Gray", hex: "#6B6B6B" },
+      { name: "Driftwood", hex: "#A69279" },
+      { name: "Burnt Sienna", hex: "#8B4513" },
+      { name: "Pewter", hex: "#8E8E8E" },
+    ],
+  },
+];
+
 // ── Auth sessions table ────────────────────────────────────────────────────
 export const authSessions = pgTable("auth_sessions", {
   id: text("id").primaryKey(),
