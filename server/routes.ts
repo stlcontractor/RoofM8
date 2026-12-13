@@ -3,7 +3,7 @@ import type { Server } from "http";
 import express from "express";
 import { storage } from "./storage";
 import { api } from "@shared/routes";
-import { solarClient } from "./solar";
+import { solarClient, SolarMeasurementError } from "./solar";
 import { calculateRoofingBreakdown, detectRoofComplexity } from "./roofingCalc";
 import { pipeBootSchema, authSessions, addonSessions as addonSessionsTable, SUBSCRIPTION_PLANS, type SubscriptionPlanId } from "@shared/schema";
 import { z } from "zod";
@@ -308,6 +308,7 @@ export async function registerRoutes(
 
       res.status(201).json(newMeasurement);
     } catch (err) {
+      if (err instanceof SolarMeasurementError) return res.status(err.status).json({ message: err.message });
       if (err instanceof z.ZodError) {
         return res.status(400).json({
           message: err.errors[0].message,
@@ -398,39 +399,6 @@ export async function registerRoutes(
       res.status(500).json({ message: "Failed to post report to ServiceM8 job diary" });
     }
   });
-
-  async function seedDatabase() {
-    const existingItems = await storage.getMeasurements();
-    if (existingItems.length === 0) {
-      const solarData1 = await solarClient.getSolarMeasurement("123 Main St, Springfield");
-      const breakdown1 = calculateRoofingBreakdown(solarData1.roofGeometry);
-      await storage.createMeasurement({
-        address: "123 Main St, Springfield",
-        jobId: "JOB-1001",
-        totalSqFt: solarData1.totalSqFt,
-        pitchData: solarData1.pitchData,
-        diagramUrl: solarData1.diagramUrl,
-        roofGeometry: solarData1.roofGeometry,
-        roofingBreakdown: breakdown1,
-        imageryDate: solarData1.imageryDate || null,
-      });
-
-      const solarData2 = await solarClient.getSolarMeasurement("456 Elm Ave, Shelbyville");
-      const breakdown2 = calculateRoofingBreakdown(solarData2.roofGeometry);
-      await storage.createMeasurement({
-        address: "456 Elm Ave, Shelbyville",
-        jobId: "JOB-1002",
-        totalSqFt: solarData2.totalSqFt,
-        pitchData: solarData2.pitchData,
-        diagramUrl: solarData2.diagramUrl,
-        roofGeometry: solarData2.roofGeometry,
-        roofingBreakdown: breakdown2,
-        imageryDate: solarData2.imageryDate || null,
-      });
-    }
-  }
-
-  seedDatabase().catch(console.error);
 
   // ── User Management API (Admin) ──────────────────────────────────────────
   app.get("/api/admin/users", async (req, res) => {
@@ -776,6 +744,7 @@ export async function registerRoutes(
       await updateAddonSessionMeasurement(token, measurement.id);
       res.json({ ...measurement, complexity });
     } catch (err) {
+      if (err instanceof SolarMeasurementError) return res.status(err.status).json({ message: err.message });
       console.error("Addon measure error:", err);
       const msg = err instanceof Error ? err.message : "Measurement failed";
       res.status(500).json({ message: msg });
@@ -1081,7 +1050,7 @@ export async function registerRoutes(
   });
 
   app.get("/api/public/google-places-key", (_req, res) => {
-    const key = process.env.GOOGLE_PLACES_BROWSER_KEY || process.env.GOOGLE_API_KEY || "";
+    const key = process.env.GOOGLE_PLACES_BROWSER_KEY || "";
     res.json({ key });
   });
 
@@ -1213,6 +1182,7 @@ export async function registerRoutes(
         throw measurementErr;
       }
     } catch (err) {
+      if (err instanceof SolarMeasurementError) return res.status(err.status).json({ message: err.message });
       if (err instanceof z.ZodError) {
         return res.status(400).json({ message: err.errors[0].message });
       }
@@ -1222,6 +1192,9 @@ export async function registerRoutes(
   });
 
   app.post("/api/public/checkout", async (req, res) => {
+    if (process.env.ENABLE_PUBLIC_ROOF_CHECKOUT !== "true") {
+      return res.status(503).json({ message: "New roof report purchases are not currently available." });
+    }
     const checkoutSchema = z.object({
       email: z.string().email(),
       address: z.string().min(5),

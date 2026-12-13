@@ -16,7 +16,7 @@ type FormValues = z.infer<typeof api.measurements.create.input>;
 export function MeasurementForm({ onSuccess }: { onSuccess?: (id: number) => void }) {
   const { mutate: createMeasurement, isPending } = useCreateMeasurement();
   const { user } = useAuth();
-  const isOutOfMeasurements = user && user.measurementsUsed >= user.measurementsLimit;
+  const isOutOfMeasurements = user && (user.measurementsUsed ?? 0) >= (user.measurementsLimit ?? 10);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(api.measurements.create.input),

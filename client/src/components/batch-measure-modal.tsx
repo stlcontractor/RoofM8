@@ -61,7 +61,7 @@ export function BatchMeasureModal({ open, onOpenChange }: { open: boolean; onOpe
       .split("\n")
       .map((line) => line.trim())
       .filter((line) => line.length > 0);
-    const unique = [...new Set(parsed)];
+    const unique = Array.from(new Set(parsed));
     setAddresses(unique);
     setStep("preview");
   }, [rawText]);

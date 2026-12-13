@@ -1,0 +1,10 @@
+# Skywalk satellite measurement release gates
+
+This change repairs source integration only. It is not a production release.
+
+- Supply a server-only Google credential authorized for Geocoding and Solar. Use a separate browser-restricted key for Places and maps. Confirm current quotas/costs before a live request. A private staging database should not contain customer jobs or past reports.
+- Run `npm ci`, `npm run check`, `node --import tsx --test tests/solar.test.ts`, and `npm run build`. Tests stub the provider. Confirm a full address against a St. Louis reference roof with known field measurements. Compare area, pitch and roof footprint separately. Also test the neighboring-building and no-coverage outcomes, preserving quota and credit.
+- Building Insights does not supply eave, rake, hip, ridge, valley, wall intersection or pipe-boot measurements. These values in the existing takeoff are allowances for planning only. Before order-ready takeoff, support verified edge and penetration entry and independently check the takeoff and selected product coverage. Don't treat a missing value as zero.
+- New reports do not store credential-bearing imagery URLs. Before reusing historical data, review old images and legacy demo/fallback records, redact credential-bearing links in any outputs, and rotate/restrict credentials if previously exposed. Do not delete legitimate jobs or rewrite customer reports.
+- Keep `ENABLE_PUBLIC_ROOF_CHECKOUT` unset. Before enabling it, verify in a Stripe sandbox that unavailable coverage can't leave a customer paid without a report or recovery, and concurrent attempts cannot consume credits or apply referral credits twice. Verify data ownership, authentication, and the external ServiceM8 diary/quote workflow in isolation.
+- Identify the original Replit hosting, owning environment, database lineage and domain routing. Do not point the domain at a new deployment until the above gates pass. No paid domain, billing, or DNS changes are needed to test source.

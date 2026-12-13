@@ -97,6 +97,7 @@ export function MeasurementDetail({ id }: { id: number | null }) {
 
   return (
     <div className="flex flex-col gap-5 h-full animate-fade-in">
+        <p className="rounded-md border p-3 text-sm text-foreground">Planning only. Verify roof area on site. Edge lengths, penetrations and edge-based materials are allowances, not aerial measurements.</p>
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 bg-card p-5 rounded-xl shadow-soft border border-border/50">
         <div>
           <div className="flex items-center gap-2 mb-2">
