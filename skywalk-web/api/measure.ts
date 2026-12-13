@@ -54,6 +54,19 @@ const googlePoint = (value?: GooglePoint): Point | undefined => {
   return point(candidate) ? candidate : undefined;
 };
 
+function providerFailure(stage: "geocode" | "solar", http: number, body: unknown) {
+  const value = body && typeof body === "object" ? body as Record<string, unknown> : {};
+  const wrapped = value.error && typeof value.error === "object" ? value.error as Record<string, unknown> : value;
+  const statuses = ["REQUEST_DENIED", "OVER_DAILY_LIMIT", "OVER_QUERY_LIMIT", "UNKNOWN_ERROR", "INVALID_REQUEST", "PERMISSION_DENIED", "RESOURCE_EXHAUSTED", "UNAUTHENTICATED", "FAILED_PRECONDITION"];
+  const providerStatus = statuses.find(status => status === wrapped.status) ?? "unclassified";
+  const reasons = ["API_KEY_INVALID", "API_KEY_SERVICE_BLOCKED", "API_KEY_IP_ADDRESS_BLOCKED", "API_KEY_HTTP_REFERRER_BLOCKED", "BILLING_DISABLED", "SERVICE_DISABLED", "RATE_LIMIT_EXCEEDED", "QUOTA_EXCEEDED"];
+  const details = Array.isArray(wrapped.details) ? wrapped.details : [];
+  const reported = reasons.find(reason => details.some(detail => detail && typeof detail === "object" && detail.reason === reason));
+  const message = typeof wrapped.error_message === "string" ? wrapped.error_message : "";
+  const inferred = /billing/i.test(message) ? "BILLING" : /referer|referrer|IP address|not authorized to use this API|not allowed/i.test(message) ? "KEY_RESTRICTION" : /not enabled|has not been used|disabled/i.test(message) ? "API_NOT_ENABLED" : /invalid.*key|key.*invalid/i.test(message) ? "API_KEY_INVALID" : "unclassified";
+  console.warn("skywalk_provider_failure", { stage, http, providerStatus, reason: reported ?? inferred });
+}
+
 export class GoogleSolarClient {
   constructor(
     private readonly apiKey = process.env.GOOGLE_API_KEY?.trim() || "",
@@ -63,10 +76,10 @@ export class GoogleSolarClient {
   private async lookupAddress(address: string, requireRooftop: boolean): Promise<Point | null> {
     const params = new URLSearchParams({ address, key: this.apiKey });
     const response = await this.request(`https://maps.googleapis.com/maps/api/geocode/json?${params}`, { signal: AbortSignal.timeout(8000) });
-    if (!response.ok) throw unavailable();
-    const data = await response.json() as { status?: string; results?: GeocodeResult[] };
+    const data = await response.json().catch(() => null) as { status?: string; results?: GeocodeResult[] } | null;
+    if (!response.ok || !data) { providerFailure("geocode", response.status, data); throw unavailable(); }
     if (data.status === "ZERO_RESULTS") return null;
-    if (data.status !== "OK" || !Array.isArray(data.results)) throw unavailable();
+    if (data.status !== "OK" || !Array.isArray(data.results)) { providerFailure("geocode", response.status, data); throw unavailable(); }
     const first = data.results[0];
     if (!first || first.partial_match || !point(first.geometry?.location)) return null;
     if (requireRooftop && (
@@ -99,7 +112,7 @@ export class GoogleSolarClient {
       });
       const response = await this.request(`https://solar.googleapis.com/v1/buildingInsights:findClosest?${params}`, { signal: AbortSignal.timeout(10000) });
       if (response.status === 404) throw noMatch();
-      if (!response.ok) throw unavailable();
+      if (!response.ok) { providerFailure("solar", response.status, await response.json().catch(() => null)); throw unavailable(); }
 
       const data = await response.json() as SolarResponse;
       const sw = googlePoint(data.boundingBox?.sw);
