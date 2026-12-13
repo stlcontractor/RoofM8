@@ -1,221 +1,158 @@
 import type { RoofGeometry } from "@shared/schema";
 
-interface SolarPotential {
-  maxArraySqFt: number;
-  maxArrayWatts: number;
-  roofSegmentStats: RoofSegmentStat[];
-  solarPanels: SolarPanel[];
-  panelCapacityWatts: number;
-}
-
-interface RoofSegmentStat {
-  azimuthDegrees: number;
-  declination_degrees: number;
-  orientation: string;
-  pitchDegrees: number;
-  area: {
-    squareMeters: number;
+type Point = { lat: number; lng: number };
+type GooglePoint = { latitude: number; longitude: number };
+type GeocodeResult = {
+  partial_match?: boolean;
+  types?: string[];
+  geometry?: { location?: Point; location_type?: string };
+};
+type SolarResponse = {
+  center?: GooglePoint;
+  boundingBox?: { sw?: GooglePoint; ne?: GooglePoint };
+  imageryDate?: { year?: number; month?: number; day?: number };
+  imageryQuality?: string;
+  solarPotential?: {
+    wholeRoofStats?: { areaMeters2?: number };
+    roofSegmentStats?: Array<{
+      stats?: { areaMeters2?: number };
+      pitchDegrees?: number;
+      azimuthDegrees?: number;
+    }>;
   };
-  boundingBox?: {
-    sw: { latitude: number; longitude: number };
-    ne: { latitude: number; longitude: number };
-  };
-}
-
-interface SolarPanel {
-  center: {
-    latitude: number;
-    longitude: number;
-  };
-  orientation: string;
-  segmentIndex: number;
-  yearToDateEnergyDcKwh: number;
-}
-
-interface SolarAPIResponse {
-  center?: { latitude: number; longitude: number };
-  solarPotential: SolarPotential;
-  imageryQuality: string;
-  imageryDate: {
-    year: number;
-    month: number;
-    day: number;
-  };
-}
+};
 
 export interface MeasurementData {
   totalSqFt: number;
   pitchData: Array<{ side: string; pitch: number; areaSqFt?: number }>;
   diagramUrl?: string;
   roofGeometry: RoofGeometry;
-  mapCenter?: { lat: number; lng: number };
+  mapCenter?: Point;
   imageryDate?: string;
 }
 
-const GOOGLE_SOLAR_API_BASE = "https://solar.googleapis.com/v1";
-const GOOGLE_GEOCODING_API_BASE = "https://maps.googleapis.com/maps/api";
+const SQ_METERS_TO_SQ_FEET = 10.7639104167;
+const DIRECTIONS = ["North", "Northeast", "East", "Southeast", "South", "Southwest", "West", "Northwest"];
 
-const SQ_METERS_TO_SQ_FEET = 10.7639;
+export class SolarMeasurementError extends Error {
+  constructor(public readonly status: 422 | 503, message: string) {
+    super(message);
+    this.name = "SolarMeasurementError";
+  }
+}
+
+const unavailable = () => new SolarMeasurementError(503, "Aerial measurement is temporarily unavailable. No roof report was created. Try again later.");
+const noMatch = () => new SolarMeasurementError(422, "No reliable aerial measurement was found for this roof. Check the full street address or measure it on site.");
+const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+const positive = (value: unknown): value is number => finite(value) && value > 0;
+const point = (value?: Point): value is Point => !!value && finite(value.lat) && finite(value.lng) && Math.abs(value.lat) <= 90 && Math.abs(value.lng) <= 180;
+const googlePoint = (value?: GooglePoint): Point | undefined => {
+  const candidate = value && { lat: value.latitude, lng: value.longitude };
+  return point(candidate) ? candidate : undefined;
+};
 
 export class GoogleSolarClient {
-  private apiKey: string;
+  constructor(
+    private readonly apiKey = process.env.GOOGLE_API_KEY?.trim() || "",
+    private readonly request: typeof fetch = (...args) => fetch(...args),
+  ) {}
 
-  constructor() {
-    this.apiKey = process.env.GOOGLE_API_KEY || "";
-    if (!this.apiKey) {
-      console.warn("GOOGLE_API_KEY not configured. Using fallback data.");
-    }
+  private async lookupAddress(address: string, requireRooftop: boolean): Promise<Point | null> {
+    const params = new URLSearchParams({ address, key: this.apiKey });
+    const response = await this.request(`https://maps.googleapis.com/maps/api/geocode/json?${params}`, { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) throw unavailable();
+    const data = await response.json() as { status?: string; results?: GeocodeResult[] };
+    if (data.status === "ZERO_RESULTS") return null;
+    if (data.status !== "OK" || !Array.isArray(data.results)) throw unavailable();
+    const first = data.results[0];
+    if (!first || first.partial_match || !point(first.geometry?.location)) return null;
+    if (requireRooftop && (
+      first.geometry.location_type !== "ROOFTOP" ||
+      !first.types?.some(type => type === "street_address" || type === "premise" || type === "subpremise")
+    )) return null;
+    return first.geometry.location;
   }
 
-  async geocodeAddress(address: string): Promise<{ lat: number; lng: number } | null> {
+  async geocodeAddress(address: string): Promise<Point | null> {
     if (!this.apiKey) return null;
-
     try {
-      const params = new URLSearchParams({ address, key: this.apiKey });
-      const response = await fetch(`${GOOGLE_GEOCODING_API_BASE}/geocode/json?${params}`);
-      
-      if (!response.ok) return null;
-
-      const data = await response.json() as any;
-      if (!data.results?.[0 0].geometry.location;
-      return { lat, lng };
-    } catch (error) {
-      console.error("Geocoding error:", error);
+      return await this.lookupAddress(address, false);
+    } catch {
       return null;
     }
   }
 
   async getSolarMeasurement(address: string): Promise<MeasurementData> {
-    if (!this.apiKey) {
-      return this.getFallbackMeasurement(address);
-    }
+    if (!this.apiKey) throw unavailable();
 
     try {
-      const location = await this.geocodeAddress(address);
-      if (!location) {
-        return this.getFallbackMeasurement(address);
-      }
-
+      const location = await this.lookupAddress(address, true);
+      if (!location) throw noMatch();
       const params = new URLSearchParams({
-        location: `${location.lat},${location.lng}`,
+        "location.latitude": String(location.lat),
+        "location.longitude": String(location.lng),
+        requiredQuality: "HIGH",
         key: this.apiKey,
       });
+      const response = await this.request(`https://solar.googleapis.com/v1/buildingInsights:findClosest?${params}`, { signal: AbortSignal.timeout(10000) });
+      if (response.status === 404) throw noMatch();
+      if (!response.ok) throw unavailable();
 
-      const response = await fetch(`${GOOGLE_SOLAR_API_BASE}/buildingInsights:findClosest?${params}`);
+      const data = await response.json() as SolarResponse;
+      const sw = googlePoint(data.boundingBox?.sw);
+      const ne = googlePoint(data.boundingBox?.ne);
+      // findClosest can return a neighboring building. Do not assign its
+      // measurements to this address when the rooftop point is outside the bounds.
+      if (!sw || !ne || location.lat < sw.lat || location.lat > ne.lat ||
+          location.lng < sw.lng || location.lng > ne.lng) throw noMatch();
 
-      if (!response.ok) {
-        return this.getFallbackMeasurement(address);
-      }
+      const totalAreaMeters = data.solarPotential?.wholeRoofStats?.areaMeters2;
+      const stats = data.solarPotential?.roofSegmentStats;
+      if (data.imageryQuality !== "HIGH" || !positive(totalAreaMeters) || !Array.isArray(stats) || !stats.length) throw noMatch();
 
-      const data = await response.json() as SolarAPIResponse;
-      
-      return this.processSolarData(data, location);
+      const segments = stats.map(segment => {
+        const area = segment?.stats?.areaMeters2;
+        const pitch = segment?.pitchDegrees;
+        const azimuth = segment?.azimuthDegrees;
+        if (!positive(area) || !finite(pitch) || pitch < 0 || pitch >= 90 || !finite(azimuth) || azimuth < 0 || azimuth > 360) throw noMatch();
+        return {
+          areaSqFt: Math.round(area * SQ_METERS_TO_SQ_FEET),
+          pitchDegrees: pitch,
+          azimuthDegrees: azimuth,
+          orientation: DIRECTIONS[Math.round(azimuth / 45) % 8],
+        };
+      });
+      const totalAreaSqFt = Math.round(totalAreaMeters * SQ_METERS_TO_SQ_FEET);
+      if (!Number.isSafeInteger(totalAreaSqFt) || totalAreaSqFt < 1 || segments.some(segment => !Number.isSafeInteger(segment.areaSqFt) || segment.areaSqFt < 1)) throw noMatch();
+      const { year, month, day } = data.imageryDate ?? {};
+      const imageryDate = year && month && day
+        ? `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+        : undefined;
+
+      return {
+        totalSqFt: totalAreaSqFt,
+        pitchData: segments.map(segment => ({ side: segment.orientation, pitch: segment.pitchDegrees, areaSqFt: segment.areaSqFt })),
+        mapCenter: googlePoint(data.center) ?? location,
+        imageryDate,
+        // Building Insights supplies area and pitch, not edge measurements.
+        // Existing edge allowances are preliminary and require field verification.
+        roofGeometry: {
+          segments,
+          totalAreaSqFt,
+          ridgeLinFt: Math.round(Math.sqrt(totalAreaSqFt) * 0.6),
+          hipLinFt: Math.round(Math.sqrt(totalAreaSqFt) * 0.8),
+          valleyLinFt: Math.round(Math.sqrt(totalAreaSqFt) * 0.5),
+          eavePerimeterLinFt: Math.round(Math.sqrt(totalAreaSqFt) * 3),
+          rakeLinFt: Math.round(Math.sqrt(totalAreaSqFt) * 0.7),
+          wallIntersectionLinFt: segments.length * 6,
+          valleyCount: Math.max(2, Math.floor(segments.length / 2)),
+        },
+        // Never send a server API key in a client-visible imagery URL.
+      };
     } catch (error) {
-      console.error("Solar API error:", error);
-      return this.getFallbackMeasurement(address);
+      if (error instanceof SolarMeasurementError) throw error;
+      throw unavailable();
     }
-  }
-
-  private async processSolarData(data: SolarAPIResponse, location: { lat: number; lng: number }): Promise<MeasurementData> {
-    const { solarPotential } = data;
-
-    const segments = solarPotential.roofSegmentStats.map((segment) => ({
-      areaSqFt: Math.round(segment.area.squareMeters * SQ_METERS_TO_SQ_FEET),
-      pitchDegrees: Math.round(segment.pitchDegrees),
-      azimuthDegrees: Math.round(segment.azimuthDegrees),
-      orientation: this.azimuthToCompass(segment.azimuthDegrees),
-    }));
-
-    const totalAreaSqFt = segments.reduce((sum, s) => sum + s.areaSqFt, 0);
-
-    const pitchData = segments.map(s => ({
-      side: s.orientation,
-      pitch: s.pitchDegrees,
-      areaSqFt: s.areaSqFt,
-    }));
-
-    const diagramUrl = await this.getDataLayers(location);
-
-    let imageryDate: string | undefined;
-    if (data.imageryDate?.year && data.imageryDate?.month && data.imageryDate?.day) {
-      imageryDate = `${data.imageryDate.year}-${String(data.imageryDate.month).padStart(2, '0')}-${String(data.imageryDate.day).padStart(2, '0')}`;
-    }
-
-    return {
-      totalSqFt: totalAreaSqFt || Math.round(solarPotential.maxArraySqFt) || 1800,
-      pitchData: pitchData.length > 0 ? pitchData : this.getDefaultPitchData(),
-      diagramUrl,
-      mapCenter: data.center ? { lat: data.center.latitude, lng: data.center.longitude } : undefined,
-      imageryDate,
-      roofGeometry: {
-        segments,
-        totalAreaSqFt,
-        ridgeLinFt: Math.round(Math.sqrt(totalAreaSqFt) * 0.6),
-        hipLinFt: Math.round(Math.sqrt(totalAreaSqFt) * 0.8),
-        valleyLinFt: Math.round(Math.sqrt(totalAreaSqFt) * 0.5),
-        eavePerimeterLinFt: Math.round(Math.sqrt(totalAreaSqFt) * 3.0),
-        rakeLinFt: Math.round(Math.sqrt(totalAreaSqFt) * 0.7),
-        wallIntersectionLinFt: Math.round(segments.length * 6),
-        valleyCount: this.estimateValleyCount(segments),
-      },
-    };
-  }
-
-  private async getDataLayers(location: { lat: number; lng: number }): Promise<string | undefined> {
-    try {
-      const params = new URLSearchParams({
-        location: `${location.lat},${location.lng}`,
-        radiusMeters: "50",
-        key: this.apiKey,
-      });
-
-      const response = await fetch(`${GOOGLE_SOLAR_API_BASE}/dataLayers:get?${params}`);
-      if (!response.ok) return undefined;
-
-      const data = await response.json() as any;
-      return data.rgbUrl ? `${data.rgbUrl}&key=${this.apiKey}` : undefined;
-    } catch (e) {
-      console.error("Failed to get satellite image:", e);
-      return undefined;
-    }
-  }
-
-  private azimuthToCompass(azimuth: number): string {
-    const directions = ["North", "Northeast", "East", "Southeast", "South", "Southwest", "West", "Northwest"];
-    const index = Math.round(((azimuth % 360) + 360) % 360 / 45) % 8;
-    return directions ;
-  }
-
-  private getFallbackMeasurement(address: string): MeasurementData {
-    console.info("Using fallback measurement for:", address);
-    const totalSqFt = 1800;
-    const pitchData = this.getDefaultPitchData();
-
-    return {
-      totalSqFt,
-      pitchData,
-      diagramUrl: `https://picsum.photos/id/${Math.floor(Math.random()*1000)}/800/500`,
-      roofGeometry: {
-        segments: [],
-        totalAreaSqFt: totalSqFt,
-        ridgeLinFt: 45,
-        hipLinFt: 60,
-        valleyLinFt: 35,
-        eavePerimeterLinFt: 180,
-        rakeLinFt: 50,
-        wallIntersectionLinFt: 24,
-        valleyCount: 2,
-      },
-    };
-  }
-
-  private getDefaultPitchData() {
-    return [
-      { side: "North", pitch: 12 },
-      { side: "South", pitch: 8 },
-      { side: "East", pitch: 15 },
-      { side: "West", pitch: 10 }, ]): number {
-    return Math.max(2, Math.floor(segments.length / 2));
   }
 }
 

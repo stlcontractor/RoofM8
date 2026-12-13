@@ -16,7 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useQuery } from "@tanstack/react-query";
 import type { CompanySettings } from "@shared/schema";
 
-const PIPE_BOOT_SIZES = ['1½"', '2"', '3"', '4"'];
+const PIPE_BOOT_SIZES: readonly PipeBoot["size"][] = ['1½"', '2"', '3"', '4"'];
 
 function computePresetBreakdown(
   baseBreakdown: RoofingBreakdown,
@@ -97,7 +97,9 @@ export function MaterialsBreakdown({ measurement }: { measurement: Measurement }
     if (field === "quantity") {
       updated[idx] = { ...updated[idx], quantity: Number(value) || 0 };
     } else {
-      updated[idx] = { ...updated[idx], size: String(value) };
+      const validSize = PIPE_BOOT_SIZES.find(size => size === value);
+      if (!validSize) return;
+      updated[idx] = { ...updated[idx], size: validSize };
     }
     setPipeBoots(updated);
     setPipeBootsDirty(true);

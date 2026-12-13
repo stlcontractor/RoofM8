@@ -250,6 +250,7 @@ export default function RoofSuccess() {
         </header>
 
         <main className="px-4 pb-12 max-w-2xl mx-auto">
+        <p className="rounded-md border p-3 text-sm text-foreground">Planning only. Verify roof area on site. Edge lengths, penetrations and edge-based materials are allowances, not aerial measurements.</p>
           <div className="flex items-center gap-3 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg p-4 mb-6">
             <CheckCircle className="w-5 h-5 text-green-600 dark:text-green-400 shrink-0" />
             <div>

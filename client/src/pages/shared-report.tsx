@@ -245,6 +245,7 @@ export default function SharedReport() {
       </header>
 
       <main className="px-4 pb-12 max-w-2xl mx-auto">
+        <p className="rounded-md border p-3 text-sm text-foreground">Planning only. Verify roof area on site. Edge lengths, penetrations and edge-based materials are allowances, not aerial measurements.</p>
         <div className="mb-6">
           <h1 className="text-xl font-bold text-foreground mb-1" data-testid="text-address">{measurement.address}</h1>
           <p className="text-sm text-muted-foreground">

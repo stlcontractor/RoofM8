@@ -151,6 +151,16 @@ async function buildPDF(
   }
   infoRow("Material:", presetLabel);
   infoRow("Waste Factor:", wasteLabel);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(60, 60, 60);
+  const caution = doc.splitTextToSize(
+    "Planning only. Verify roof area on site. Edge lengths, penetrations and edge-based materials are allowances, not aerial measurements.",
+    pageWidth - 2 * margin - 8,
+  );
+  checkPage(caution.length * 5 + 4);
+  doc.text(caution, labelX, y);
+  y += caution.length * 5;
+
 
   y += 8;
 

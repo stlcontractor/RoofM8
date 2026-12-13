@@ -266,6 +266,7 @@ export default function EmbedPage() {
         {stage === "done" && measurement && breakdown && (
           <>
             {/* Satellite image + address */}
+        <p className="rounded-md border p-3 text-sm text-foreground">Planning only. Verify roof area on site. Edge lengths, penetrations and edge-based materials are allowances, not aerial measurements.</p>
             <div className="rounded-xl border bg-card overflow-hidden shadow-sm">
               {measurement.diagramUrl && (
                 <div className="relative w-full bg-muted" style={{ paddingBottom: "50%" }}>
