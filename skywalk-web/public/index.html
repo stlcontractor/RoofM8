@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Skywalk | Roof Measurement &amp; Takeoff</title><meta name="description" content="Measure roof planes and turn field dimensions into a roofing materials plan.">
+<link rel="icon" href="/roof.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css"></head>
+<body><header><div class="frame top"><a class="brand" href="/"><img src="/roof.svg" alt="" width="35" height="35"> Skywalk</a><span class="label">A Contractor Connect tool</span><a class="main-link" href="https://www.joincontractorconnect.com/">Contractor Connect ↗</a></div></header>
+<main class="frame">
+  <section class="hero"><div><p class="kicker">ROOF MEASUREMENT / TAKEOFF</p><h1>Know the roof.<br>Build the takeoff.</h1><p class="intro">Enter roof-face measurements, apply pitch and waste, and get a materials list you can take into the field.</p></div><img class=" schematic" src="/diagram.svg" alt="Illustration of two sloped planes meeting at a roof ridge" width="400" height="220"></section>
+  <nav aria-label="Measurement method"><button id="manual-tab" type="button" aria-pressed="true" aria-controls="manual">Field dimensions</button><button id="sat-tab" type="button" aria-pressed="false" aria-controls="sat">Satellite lookup</button></nav>
+  <div class="grid">
+    <div>
+    <section id="sat" class="card" hidden><p class="kicker">ADDRESS LOOKUP</p><h2>Measure from aerial data</h2><p id="sat-state" role="status">Checking availability…</p><form id="sat-form" hidden><label>Full street address<input id="address" maxlength="250" autocomplete="off" required placeholder="Street, city, state ZIP"></label><label>Private access code<input id="access" type="password" autocomplete="off" required></label><button class="primary" type="submit">Check roof coverage</button></form><div id="sat-faces"></div><button class="secondary" id="manual-return" type="button">Use field dimensions</button></section>
+    <form id="planner">
+    <section id="manual" class="card"><p class="kicker">01 / MEASURE</p><h2>Roof faces</h2><p>Enter each plane once. Use horizontal run, not the sloped rafter length. Split irregular planes into non-overlapping rectangles or triangles.</p><div id="faces"></div><div class="actions"><button class="secondary" type="button" id="add">+ Add face</button><button class="plain" type="button" id="example">Load example</button></div></section>
+    <section class="card"><p class="kicker">02 / SPECIFY</p><h2>Material coverage</h2><p>Use the effective coverage from the actual product label. Leave optional fields blank if you don’t have them.</p>
+    <div class="fields"><label>Shingle waste (%)<input id="waste" type="number" value="10" min="0" max="40" step="0.1" required></label><label>Shingle bundle coverage (sq. ft.)<input id="bundle" type="number" value="33.33" min="0.01" max="1000" step="0.01" required></label><label>Underlayment roll coverage (sq. ft.)<input id="roll" type="number" min="0.01" max="5000" step="0.01"></label></div>
+    <details><summary>Optional: measured edge and cap quantities</summary><div class="fields"><label>Drip-edge length (ft.)<input id="edges" type="number" min="0" max="100000" step="0.01"></label><label>Usable length per piece (ft.)<input id="stick" type="number" min="0.01" max="100" step="0.01"></label><label>Ridge and hips, combined (ft.)<input id="ridge" type="number" min="0" max="100000" step="0.01"></label><label>Cap bundle coverage (ft.)<input id="cap" type="number" min="0.01" max="100" step="0.01"></label></div></details>
+    <div class="actions"><button class="primary" type="submit">Calculate takeoff</button></div><p id="error" role="alert" hidden></p></section></form>
+    </div>
+    <section class="card result" id="results" tabindex="-1" aria-labelledby="result-title"><p class="kicker">03 / REVIEW</p><h2 id="result-title">Roof takeoff</h2><p id="result-state" role="status">Your totals will appear here.</p><div id="output" hidden><div class="metric"><strong id="area"></strong><span>sq. ft. roof area</span></div><dl id="rows"></dl><p class="caution">Planning quantities only. Verify the roof and product coverage before ordering. No price, purchase or booking is included.</p><div class="actions"><button class="secondary" id="download" type="button">Download CSV</button><button class="plain" id="print" type="button">Print / Save PDF</button></div></div></section>
+  </div>
+</main><footer class="frame">Skywalk · Field inputs stay on this page. Satellite lookup sends the address to Google only when it is enabled and requested.</footer>
+<template id="face-template"><fieldset><legend></legend><div class="fields face-fields">
+<label>Shape<select class="shape"><option value="rectangle">Rectangle</option><option value="triangle">Triangle</option></select></label>
+<label>Length / base (ft.)<input class="length" type="number" min="0.1" max="1000" step="0.01" required></label>
+<label>Horizontal run / height (ft.)<input class="run" type="number" min="0.1" max="1000" step="0.01" required></label>
+<label>Pitch (rise in 12)<input class="rise" type="number" min="0" max="36" step="0.1" required></label></div><button type="button" class="plain remove">Remove face</button></fieldset></template>
+<script type="module" src="/app.mjs"></script></body></html>

@@ -1,0 +1,11 @@
+{
+  "name": "skywalk-roof",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "test": "node --experimental-transform-types --test"
+  }
+}
